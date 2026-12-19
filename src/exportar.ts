@@ -1,0 +1,201 @@
+// Exportadores locales (sin servicios externos): PDF, Excel, PowerPoint y PNG. Las librerías pesadas se cargan solo al exportar.
+import type { Sesion, Tarea } from './db'
+import { horario } from './plan'
+
+export interface Item { hora?: string; nota?: string; n: number; nombre: string; min: number | null; espacio: string; texto: string; objetivos: string; adaptacion: string; img: string | null }
+export interface DBloque { hora?: string; nombre: string; min: number; objetivo: string; obs: string; tareas: Item[] }
+export interface Doc { titulo: string; meta: [string, string][]; parrafos: [string, string][]; bloques: DBloque[] }
+export type Formato = 'pdf' | 'xlsx' | 'pptx' | 'png'
+
+const sum = (ts: { duracionMin: number | null }[]) => ts.reduce((a, t) => a + (t.duracionMin ?? 0), 0)
+
+export function docDeSesion(s: Sesion): Doc {
+  const h = horario(s), rango = (x?: { ini: string; fin: string }) => (x ? `${x.ini}-${x.fin}` : undefined)
+  const total = s.bloques.reduce((a, b) => a + sum(b.tareas), 0)
+  return {
+    titulo: s.nombre || 'Sesión',
+    meta: ([['Temporada', s.temporada], ['Fecha', s.fecha], ['Día', s.dia ?? ''], ['Equipo', s.equipo], ['Categoría', s.categoria], ['Microciclo', s.microciclo], ['Lugar', s.lugar ?? ''], ['Jugadores', s.jugadores != null ? String(s.jugadores) : ''], ['Porteros', s.porteros != null ? String(s.porteros) : ''], ['Intensidad', s.intensidad ?? ''], ['Hora', s.horaInicio ?? ''], ['Entrenadores', s.entrenadores ?? ''], ['Duración', `${total} min${s.duracionPrevista ? ` (prevista ${s.duracionPrevista})` : ''}`]] as [string, string][]).filter(m => m[1]),
+    parrafos: ([['Objetivo principal', s.objetivoPrincipal], ['Justificación metodológica', s.justificacion ?? ''], ['Observaciones', s.observaciones], ['Después de entrenar', s.balance ?? '']] as [string, string][]).filter(p => p[1]),
+    bloques: s.bloques.map(b => ({
+      nombre: b.nombre, hora: rango(h?.bloques[b.uid]), min: sum(b.tareas), objetivo: b.objetivo, obs: b.observaciones,
+      tareas: b.tareas.map((t, i) => ({ hora: rango(h?.tareas[t.uid]), nota: t.nota?.trim() || undefined, n: i + 1, nombre: t.snapshot.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.snapshot.espacio, texto: t.snapshot.descripcion, objetivos: t.snapshot.objetivos, adaptacion: t.adaptacion.trim(), img: t.snapshot.grafico })),
+    })),
+  }
+}
+export function docDeTarea(t: Tarea): Doc {
+  const extra = ([['Material', t.material], ['Reglas', t.reglas], ['Consignas', t.consignas], ['Variables', t.variables], ['Progresiones', t.progresiones]] as [string, string][]).filter(x => x[1]?.trim()).map(([k, v]) => `${k}: ${v}`).join('\n')
+  return {
+    titulo: t.nombre || 'Tarea', meta: ([['Sección', t.seccion], ['Espacio', t.espacio], ['Jugadores', t.jugadores]] as [string, string][]).filter(m => m[1]), parrafos: [],
+    bloques: [{ nombre: t.seccion || 'Tarea', min: t.duracionMin ?? 0, objetivo: '', obs: '', tareas: [{ n: 1, nombre: t.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.espacio, texto: [t.descripcion, extra].filter(Boolean).join('\n\n'), objetivos: t.objetivos, adaptacion: '', img: t.grafico }] }],
+  }
+}
+
+export interface Opciones { esquemas: boolean; observaciones: boolean; notas: boolean; horas: boolean }
+export const OPC_DEF: Opciones = { esquemas: true, observaciones: true, notas: true, horas: true }
+/** Quita del documento lo que el usuario no quiere en la exportación. */
+export function aplicarOpciones(d: Doc, o: Opciones): Doc {
+  return { ...d, parrafos: d.parrafos.filter(([k]) => (k === 'Observaciones' ? o.observaciones : k === 'Después de entrenar' ? o.notas : true)),
+    bloques: d.bloques.map(b => ({ ...b, hora: o.horas ? b.hora : undefined, obs: o.observaciones ? b.obs : '', tareas: b.tareas.map(t => ({ ...t, hora: o.horas ? t.hora : undefined, img: o.esquemas ? t.img : null, adaptacion: o.notas ? t.adaptacion : '', nota: o.notas ? t.nota : undefined })) })) }
+}
+const slug = (s: string) => (s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'documento')
+export function descargar(blob: Blob, nombre: string) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+}
+
+interface Img { url: string; w: number; h: number; el?: HTMLImageElement }
+/** Resuelve cada esquema (ruta relativa o data URL) a data URL con sus dimensiones. */
+async function cargarImagenes(d: Doc): Promise<Map<string, Img>> {
+  const out = new Map<string, Img>()
+  for (const src of new Set(d.bloques.flatMap(b => b.tareas.map(t => t.img)).filter(Boolean) as string[])) {
+    try {
+      let url = src
+      if (!src.startsWith('data:')) { const b = await (await fetch(src)).blob(); url = await new Promise<string>(r => { const f = new FileReader(); f.onload = () => r(f.result as string); f.readAsDataURL(b) }) }
+      const im = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url })
+      out.set(src, { url, w: im.naturalWidth, h: im.naturalHeight, el: im })
+    } catch { /* esquema ilegible: se exporta la tarea sin imagen */ }
+  }
+  return out
+}
+/** Identidad del club (Ajustes → Marca): nombre, color y escudo se aplican a todas las exportaciones. */
+export interface Marca { club: string; color: string; logo: string }
+export const leerMarca = (): Marca => ({ club: '', color: '#1456e0', logo: '', ...JSON.parse(localStorage.getItem('ss.marca') || '{}') })
+interface MarcaImg extends Marca { img?: Img }
+async function cargarMarca(): Promise<MarcaImg> {
+  const m: MarcaImg = leerMarca()
+  if (m.logo) try { const el = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = m.logo }); m.img = { url: m.logo, w: el.naturalWidth, h: el.naturalHeight, el } } catch { /* escudo ilegible: se omite */ }
+  return m
+}
+const rgb = (hex: string): [number, number, number] => { const n = parseInt(hex.replace('#', '').padEnd(6, '0'), 16); return [n >> 16, (n >> 8) & 255, n & 255] }
+const latin = (s: string) => s.replace(/[‘’′]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/[•·]/g, '-').replace(/…/g, '...').replace(/[^\x00-\xff]/g, '?')
+
+/* ───────── PDF (jsPDF, A4) ───────── */
+async function pdf(d: Doc, imgs: Map<string, Img>, m: MarcaImg): Promise<Blob> {
+  const { jsPDF } = await import('jspdf')
+  const P = new jsPDF({ unit: 'mm', format: 'a4' }), W = 210, H = 297, M = 12, CW = W - 2 * M
+  let y = M
+  const hay = (h: number) => { if (y + h > H - M) { P.addPage(); y = M } }
+  const texto = (s: string, size = 9.5, bold = false, x = M, w = CW) => {
+    P.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size)
+    for (const l of P.splitTextToSize(latin(s), w) as string[]) { hay(size * 0.42); y += size * 0.4; P.text(l, x, y) }
+    y += 1
+  }
+  P.setTextColor(30)
+  if (m.img) { const lh = 12, lw = Math.min(30, lh * m.img.w / m.img.h); P.addImage(m.img.url, 'PNG', W - M - lw, M - 4, lw, lw * m.img.h / m.img.w, undefined, 'FAST') }
+  if (m.club) { P.setTextColor(...rgb(m.color)); texto(m.club, 9, true); P.setTextColor(30) }
+  texto(d.titulo, 18, true); P.setDrawColor(...rgb(m.color)).setLineWidth(0.6).line(M, y, W - M, y); y += 3
+  if (d.meta.length) texto(d.meta.map(([k, v]) => `${k}: ${v}`).join('   |   '), 9)
+  for (const [k, v] of d.parrafos) texto(`${k}: ${v}`)
+  for (const b of d.bloques) {
+    hay(14); y += 2; P.setFillColor(30, 30, 30).rect(M, y, CW, 6, 'F'); P.setTextColor(255).setFont('helvetica', 'bold').setFontSize(9).text(latin((b.nombre + (b.hora ? '   ' + b.hora : '')).toUpperCase()), M + 2, y + 4.2); P.text(`${b.min} min`, W - M - 2, y + 4.2, { align: 'right' }); y += 8; P.setTextColor(30)
+    if (b.objetivo) texto(`Objetivo: ${b.objetivo}`)
+    for (const t of b.tareas) {
+      const im = t.img ? imgs.get(t.img) : undefined
+      const iw = im ? Math.min(60, CW * 0.35) : 0, ih = im ? iw * im.h / im.w : 0, tw = CW - (im ? iw + 4 : 0)
+      hay(Math.min(40, Math.max(ih, 20))); const y0 = y
+      texto(`${t.hora ? t.hora + '  ' : ''}${t.n}. ${t.nombre}${t.min != null ? `  (${t.min}')` : ''}${t.espacio ? `  - ${t.espacio}` : ''}`, 10.5, true, M, tw)
+      if (t.texto) texto(t.texto, 9, false, M, tw)
+      if (t.objetivos) texto(`Objetivos: ${t.objetivos}`, 9, false, M, tw)
+      if (t.adaptacion) texto(`Adaptacion: ${t.adaptacion}`, 9, false, M, tw)
+      if (t.nota) texto(`Tras entrenar: ${t.nota}`, 9, false, M, tw)
+      if (im) { P.addImage(im.url, 'PNG', W - M - iw, y0, iw, ih, undefined, 'FAST'); y = Math.max(y, y0 + ih + 1) }
+      P.setDrawColor(220).setLineWidth(0.2).line(M, y, W - M, y); y += 2
+    }
+    if (b.obs) texto(b.obs, 9)
+  }
+  return P.output('blob')
+}
+
+/* ───────── Excel (exceljs) ───────── */
+const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+async function xlsx(d: Doc, m: MarcaImg): Promise<Blob> {
+  const ExcelJS = (await import('exceljs')).default
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Sesión')
+  ws.columns = [{ width: 18 }, { width: 5 }, { width: 34 }, { width: 8 }, { width: 18 }, { width: 70 }, { width: 40 }, { width: 40 }, { width: 14 }, { width: 40 }]
+  if (m.club) ws.addRow([m.club]).font = { bold: true, color: { argb: 'FF' + m.color.slice(1).toUpperCase() } }
+  ws.addRow([d.titulo]).font = { bold: true, size: 16 }
+  for (const [k, v] of d.meta) ws.addRow([k, v])
+  for (const [k, v] of d.parrafos) { const r = ws.addRow([k, v]); ws.mergeCells(r.number, 2, r.number, 8); r.getCell(2).alignment = { wrapText: true, vertical: 'top' } }
+  ws.addRow([])
+  const h = ws.addRow(['Bloque', 'Nº', 'Tarea', 'Min', 'Espacio', 'Descripción', 'Objetivos', 'Adaptación', 'Hora', 'Tras entrenar'])
+  h.font = { bold: true, color: { argb: 'FFFFFFFF' } }; h.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E1E1E' } } })
+  for (const b of d.bloques) for (const t of b.tareas) { const r = ws.addRow([b.nombre, t.n, t.nombre, t.min, t.espacio, t.texto, t.objetivos, t.adaptacion, t.hora ?? '', t.nota ?? '']); r.alignment = { wrapText: true, vertical: 'top' } }
+  ws.addRow(['TOTAL', '', '', d.bloques.reduce((a, b) => a + b.min, 0)]).font = { bold: true }
+  return new Blob([await wb.xlsx.writeBuffer()], { type: MIME_XLSX })
+}
+/** Biblioteca completa (o la selección que se pase) en una hoja con filtros. */
+export async function exportarBibliotecaExcel(tareas: Tarea[]) {
+  const ExcelJS = (await import('exceljs')).default
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Biblioteca')
+  const cols: [string, (t: Tarea) => unknown, number][] = [['Nombre', t => t.nombre, 34], ['Sección', t => t.seccion, 18], ['Min', t => t.duracionMin, 6], ['Espacio', t => t.espacio, 18], ['Jugadores', t => t.jugadores, 16], ['Material', t => t.material, 20], ['Objetivos', t => t.objetivos, 40], ['Descripción', t => t.descripcion, 70], ['Variables', t => t.variables, 30], ['Progresiones', t => t.progresiones, 30], ['Estado', t => t.estado, 18], ['Etiquetas', t => t.etiquetas.join(', '), 24]]
+  ws.columns = cols.map(([header, , width]) => ({ header, width }))
+  ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } }
+  for (const t of tareas) { const r = ws.addRow(cols.map(([, f]) => f(t) as any)); r.alignment = { wrapText: true, vertical: 'top' } }
+  descargar(new Blob([await wb.xlsx.writeBuffer()], { type: MIME_XLSX }), `biblioteca-${new Date().toISOString().slice(0, 10)}.xlsx`)
+}
+
+/* ───────── PowerPoint (pptxgenjs, 16:9, una diapositiva por tarea) ───────── */
+async function pptx(d: Doc, imgs: Map<string, Img>, m: MarcaImg): Promise<Blob> {
+  const PptxGenJS = (await import('pptxgenjs')).default
+  const p = new PptxGenJS(); p.layout = 'LAYOUT_16x9' // 10 x 5.625 in
+  let s = p.addSlide(); s.background = { color: '1E1E1E' }
+  if (m.club) s.addText(m.club, { x: 0.6, y: 0.7, w: 6, h: 0.4, fontSize: 16, bold: true, color: m.color.slice(1) })
+  if (m.img) { const h = 0.9, w = h * m.img.w / m.img.h; s.addImage({ data: m.img.url, x: 9.4 - w, y: 0.5, w, h }) }
+  s.addText(d.titulo, { x: 0.6, y: 1.2, w: 8.8, h: 1.2, fontSize: 34, bold: true, color: 'FFFFFF' })
+  s.addText(d.meta.map(([k, v]) => `${k}: ${v}`).join('\n') + d.parrafos.map(([k, v]) => `\n${k}: ${v}`).join(''), { x: 0.6, y: 2.5, w: 8.8, h: 2.6, fontSize: 13, color: 'DDDDDD', valign: 'top', fit: 'shrink' })
+  for (const b of d.bloques) for (const t of b.tareas) {
+    s = p.addSlide()
+    s.addText(`${b.nombre} · ${b.min} min${b.hora ? ' · ' + b.hora : ''}`, { x: 0.4, y: 0.15, w: 9.2, h: 0.3, fontSize: 11, color: m.color.slice(1), bold: true })
+    s.addText(`${t.hora ? t.hora + '  ' : ''}${t.n}. ${t.nombre}${t.min != null ? `  (${t.min}')` : ''}`, { x: 0.4, y: 0.45, w: 9.2, h: 0.55, fontSize: 22, bold: true, color: '1E1E1E', fit: 'shrink' })
+    const im = t.img ? imgs.get(t.img) : undefined
+    const tw = im ? 4.6 : 9.2
+    const cuerpo = [t.espacio && `Espacio: ${t.espacio}`, t.texto, t.objetivos && `Objetivos: ${t.objetivos}`, t.adaptacion && `Adaptación: ${t.adaptacion}`, t.nota && `Tras entrenar: ${t.nota}`].filter(Boolean).join('\n\n')
+    s.addText(cuerpo, { x: 0.4, y: 1.1, w: tw, h: 4.2, fontSize: cuerpo.length > 900 ? 9 : cuerpo.length > 500 ? 11 : 13, valign: 'top', color: '222222', fit: 'shrink' })
+    if (im) { const w = Math.min(4.6, 4.2 * im.w / im.h), h = w * im.h / im.w; s.addImage({ data: im.url, x: 5.0, y: 1.1, w, h }) }
+  }
+  return (await p.write({ outputType: 'blob' })) as Blob
+}
+
+/* ───────── PNG (lienzo, una imagen larga con la hoja de sesión) ───────── */
+async function png(d: Doc, imgs: Map<string, Img>, m: MarcaImg): Promise<Blob> {
+  const W = 1240, M = 60, CW = W - 2 * M
+  // Se ejecuta dos veces con el mismo código: primero para medir el alto, luego para pintar.
+  const dibujar = (ctx: CanvasRenderingContext2D, pintar: boolean) => {
+    let y = M
+    const lineas = (s: string, w: number) => { const out: string[] = []; for (const par of s.split('\n')) { let l = ''; for (const pal of par.split(' ')) { const t = l ? l + ' ' + pal : pal; if (ctx.measureText(t).width > w && l) { out.push(l); l = pal } else l = t } out.push(l) } return out }
+    const txt = (s: string, size: number, bold = false, color = '#1e1e1e', x = M, w = CW) => { ctx.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`; ctx.fillStyle = color; for (const l of lineas(s, w)) { y += size * 1.3; if (pintar) ctx.fillText(l, x, y) } y += 6 }
+    if (m.img?.el && pintar) { const h = 70, w = h * m.img.w / m.img.h; ctx.drawImage(m.img.el, W - M - w, M - 20, w, h) }
+    if (m.club) txt(m.club, 22, true, m.color)
+    txt(d.titulo, 40, true); if (pintar) { ctx.fillStyle = m.color; ctx.fillRect(M, y, CW, 4) } y += 12
+    if (d.meta.length) txt(d.meta.map(([k, v]) => `${k}: ${v}`).join('   |   '), 20)
+    for (const [k, v] of d.parrafos) txt(`${k}: ${v}`, 20)
+    for (const b of d.bloques) {
+      y += 16; if (pintar) { ctx.fillStyle = '#1e1e1e'; ctx.fillRect(M, y, CW, 34); ctx.fillStyle = '#fff'; ctx.font = 'bold 18px Arial'; ctx.fillText((b.nombre + (b.hora ? '   ' + b.hora : '')).toUpperCase(), M + 10, y + 24); ctx.textAlign = 'right'; ctx.fillText(`${b.min} min`, W - M - 10, y + 24); ctx.textAlign = 'left' } y += 44
+      if (b.objetivo) txt(`Objetivo: ${b.objetivo}`, 19)
+      for (const t of b.tareas) {
+        const im = t.img ? imgs.get(t.img) : undefined, iw = im ? 380 : 0, ih = im ? iw * im.h / im.w : 0, tw = CW - (im ? iw + 20 : 0), y0 = y
+        txt(`${t.hora ? t.hora + '  ' : ''}${t.n}. ${t.nombre}${t.min != null ? `  (${t.min}')` : ''}${t.espacio ? `  ·  ${t.espacio}` : ''}`, 22, true, '#1e1e1e', M, tw)
+        if (t.texto) txt(t.texto, 18, false, '#222', M, tw)
+        if (t.objetivos) txt(`Objetivos: ${t.objetivos}`, 18, false, '#222', M, tw)
+        if (t.adaptacion) txt(`Adaptación: ${t.adaptacion}`, 18, false, '#222', M, tw)
+        if (t.nota) txt(`Tras entrenar: ${t.nota}`, 18, false, '#222', M, tw)
+        if (im?.el && pintar) ctx.drawImage(im.el, W - M - iw, y0 + 8, iw, ih)
+        y = Math.max(y, y0 + ih + 14) + 6; if (pintar) { ctx.fillStyle = '#ddd'; ctx.fillRect(M, y, CW, 1) } y += 10
+      }
+      if (b.obs) txt(b.obs, 18, false, '#555')
+    }
+    return y + M
+  }
+  const alto = dibujar(document.createElement('canvas').getContext('2d')!, false)
+  const c = document.createElement('canvas'); c.width = W; c.height = Math.min(alto, 16000) // límite de lienzo de los navegadores
+  const ctx = c.getContext('2d')!; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, c.height); dibujar(ctx, true)
+  return await new Promise<Blob>((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('No se pudo generar el PNG'))), 'image/png'))
+}
+
+/** Genera el archivo sin descargarlo (para la vista previa). */
+export async function generar(d0: Doc, f: Formato, o: Opciones = OPC_DEF): Promise<{ blob: Blob; nombre: string; doc: Doc }> {
+  const d = aplicarOpciones(d0, o)
+  const imgs = f === 'xlsx' ? new Map<string, Img>() : await cargarImagenes(d), m = await cargarMarca()
+  const blob = f === 'pdf' ? await pdf(d, imgs, m) : f === 'xlsx' ? await xlsx(d, m) : f === 'pptx' ? await pptx(d, imgs, m) : await png(d, imgs, m)
+  return { blob, nombre: `${slug(d.titulo)}.${f}`, doc: d }
+}
+export async function exportar(d: Doc, f: Formato, o: Opciones = OPC_DEF) { const r = await generar(d, f, o); descargar(r.blob, r.nombre) }

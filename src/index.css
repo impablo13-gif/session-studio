@@ -1,0 +1,29 @@
+@import "tailwindcss";
+@import "@fontsource/barlow/400.css";
+@import "@fontsource/barlow/500.css";
+@import "@fontsource/barlow/600.css";
+@import "@fontsource/barlow-condensed/600.css";
+@import "@fontsource/barlow-condensed/700.css";
+/* Paleta "pista": pizarra de banquillo + azul de cancha + ámbar de balón. */
+@theme {
+  --color-papel: #eef1f5; --color-hoja: #ffffff; --color-tinta: #0c1a26; --color-suave: #566677; --color-linea: #d8dee6;
+  --color-pizarra: #0b2233; --color-pizarra-2: #12334b; --color-acento: #1456e0; --color-acento-osc: #0e3fa8; --color-balon: #f5a700;
+  --color-ok: #17734c; --color-aviso: #9a6200; --color-peligro: #c62d2d;
+  --font-sans: "Barlow", system-ui, "Segoe UI", sans-serif; --font-display: "Barlow Condensed", "Barlow", system-ui, sans-serif;
+  --shadow-hoja: 0 1px 2px rgb(12 26 38 / .06), 0 4px 14px -6px rgb(12 26 38 / .12);
+}
+html,body,#root{height:100%} body{background:var(--color-papel);color:var(--color-tinta);font-family:var(--font-sans);font-size:15px;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.display{font-family:var(--font-display);letter-spacing:.005em;line-height:1.1}
+h1{font-weight:700} h2,h3{font-weight:600}
+:focus-visible{outline:2px solid var(--color-acento);outline-offset:2px;border-radius:6px}
+.btn{ @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-linea bg-hoja px-3 py-1.5 text-sm font-medium text-tinta transition hover:border-acento/50 hover:bg-papel disabled:opacity-40 disabled:hover:bg-hoja }
+.btn-p{ @apply border-acento bg-acento text-white hover:border-acento-osc hover:bg-acento-osc }
+.btn-p:disabled{ @apply hover:bg-acento }
+.chip{ @apply inline-flex items-center rounded-full border border-linea bg-papel px-2.5 py-0.5 text-xs text-suave }
+.chip-on{ @apply border-acento bg-acento text-white }
+.input{ @apply w-full rounded-lg border border-linea bg-hoja px-3 py-2 text-sm outline-none transition focus:border-acento focus:ring-2 focus:ring-acento/20 }
+.card{ @apply rounded-2xl border border-linea bg-hoja shadow-hoja }
+/* Marcador: los minutos se leen como en el pabellón. */
+.marcador{ font-family:var(--font-display); font-weight:700; font-variant-numeric:tabular-nums; line-height:1 }
+@media (prefers-reduced-motion: reduce){ *{transition:none!important;animation:none!important} }
+@media print { .no-print{display:none!important} }
