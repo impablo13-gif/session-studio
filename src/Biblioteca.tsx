@@ -37,6 +37,10 @@ export default function Biblioteca() {
     <div className="space-y-5">
       <Grupo titulo="Parte de la sesión" opciones={cuenta(base.map(t => t.seccion || '—'))} sel={f.secciones} onT={v => set({ secciones: toggle(f.secciones, v) })} />
       <Grupo titulo="Formato (por el nombre)" opciones={cuenta(base.map(formato).filter(Boolean)).slice(0, 12)} sel={f.formatos} onT={v => set({ formatos: toggle(f.formatos, v) })} />
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-xs font-semibold uppercase tracking-wide text-suave">Material<input className="input mt-1 w-full font-normal normal-case" placeholder="conos, petos…" value={f.material} onChange={e => set({ material: e.target.value })} /></label>
+        <label className="text-xs font-semibold uppercase tracking-wide text-suave">Jugadores hoy<input type="number" min={1} className="input mt-1 w-full font-normal normal-case" placeholder="nº" value={f.jugMax ?? ''} onChange={e => set({ jugMax: e.target.value === '' ? null : +e.target.value })} /></label>
+      </div>
       <Grupo titulo="Etiquetas" opciones={cuenta(todas.flatMap(t => t.etiquetas))} sel={f.etiquetas} onT={v => set({ etiquetas: toggle(f.etiquetas, v) })} />
       <Grupo titulo="Estado de revisión" opciones={cuenta(todas.map(t => t.estado))} sel={f.estados} onT={v => set({ estados: toggle(f.estados, v) })} />
       <div><h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-suave">Duración (min)</h4>
@@ -55,7 +59,7 @@ export default function Biblioteca() {
       {panel && <div className="fixed inset-0 z-20 overflow-y-auto bg-hoja p-4 lg:hidden"><div className="mb-3 flex justify-between"><b>Filtros</b><button className="btn" onClick={() => setPanel(false)}>Ver {res.length} resultados</button></div>{filtros}</div>}
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-2 border-b border-linea p-3">
-          <input autoFocus className="input min-w-48 flex-1" placeholder="Buscar por nombre, objetivo, contenido, reglas…" value={f.q} onChange={e => set({ q: e.target.value })} aria-label="Buscar tareas" />
+          <input autoFocus={matchMedia('(hover:hover)').matches} className="input min-w-48 flex-1" placeholder="Buscar por nombre, objetivo, contenido, reglas…" value={f.q} onChange={e => set({ q: e.target.value })} aria-label="Buscar tareas" />
           <button className="btn lg:hidden" onClick={() => setPanel(true)}>Filtros{nf ? ` (${nf})` : ''}</button>
           <div className="flex overflow-hidden rounded-lg border border-linea" role="group" aria-label="Vista">{(['tarjetas', 'lista', 'compacta'] as Vista[]).map(v => <button key={v} onClick={() => setVista(v)} className={'px-2.5 py-1.5 text-xs ' + (vista === v ? 'bg-pizarra text-white' : 'bg-hoja')}>{v}</button>)}</div>
           {pend > 0 && <button className="btn" onClick={() => setRevisando(true)}>Revisar ({pend})</button>}
@@ -65,16 +69,16 @@ export default function Biblioteca() {
         <div className={'flex-1 overflow-y-auto px-4 pb-6 ' + (vista === 'tarjetas' ? 'grid auto-rows-min gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-1')}>
           {res.slice(0, 200).map(t => vista === 'tarjetas' ? (
             <button key={t.id} onClick={() => setAbierta(t.id)} className="overflow-hidden rounded-xl border border-linea bg-hoja text-left shadow-hoja transition hover:border-acento/50">
-              <div className="flex h-36 items-center justify-center bg-papel">{t.grafico ? <img loading="lazy" src={t.grafico} alt="" className="h-full object-contain" /> : <span className="text-xs text-suave">sin esquema</span>}</div>
+              <div className={'flex items-center justify-center bg-papel ' + (t.grafico ? 'h-36' : 'h-12')}>{t.grafico ? <img loading="lazy" src={t.grafico} alt="" className="h-full object-contain" /> : <span className="text-xs text-suave">sin esquema</span>}</div>
               <div className="p-3"><div className="line-clamp-2 text-sm font-semibold">{t.favorita && '★ '}{titulo(t)}</div>
                 <div className="mt-1 line-clamp-2 text-xs text-suave">{t.objetivos || t.descripcion}</div>
                 <div className="mt-2 flex flex-wrap gap-1">{usos.get(t.id) && <span className="chip !border-acento/40 !text-acento">usada {usos.get(t.id)!.veces}×</span>}{t.seccion && <span className="chip">{t.seccion.toLowerCase()}</span>}{t.duracionMin != null && <span className="chip">{t.duracionMin}'</span>}{t.espacio && <span className="chip">{t.espacio}</span>}{t.etiquetas.map(e => <span key={e} className="chip">{e}</span>)}</div></div>
             </button>
           ) : (
             <button key={t.id} onClick={() => setAbierta(t.id)} className={'flex w-full items-center gap-3 rounded-lg border border-linea bg-hoja text-left hover:border-tinta/40 ' + (vista === 'lista' ? 'p-2.5' : 'px-2.5 py-1')}>
-              {vista === 'lista' && (t.grafico ? <img loading="lazy" src={t.grafico} alt="" className="h-14 w-10 rounded object-cover" /> : <div className="h-14 w-10 rounded bg-papel" />)}
-              <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">{t.favorita && '★ '}{titulo(t)}</div>{vista === 'lista' && <div className="truncate text-xs text-suave">{t.objetivos || t.descripcion}</div>}</div>
-              <span className="shrink-0 text-xs text-suave">{t.seccion.toLowerCase()} {t.duracionMin != null && `· ${t.duracionMin}'`}</span>
+              {vista === 'lista' && (t.grafico ? <img loading="lazy" src={t.grafico} alt="" className="h-16 w-20 rounded bg-papel object-contain" /> : <div className="h-16 w-20 rounded bg-papel" />)}
+              <div className="min-w-0 flex-1"><div className={'text-sm font-medium ' + (vista === 'lista' ? 'line-clamp-2' : 'truncate')}>{t.favorita && '★ '}{titulo(t)}</div>{vista === 'lista' && <div className="truncate text-xs text-suave">{t.objetivos || t.descripcion}</div>}{vista === 'lista' && <div className="text-[11px] text-suave sm:hidden">{t.seccion.toLowerCase()} {t.duracionMin != null && `· ${t.duracionMin}'`}</div>}</div>
+              <span className={'shrink-0 text-xs text-suave ' + (vista === 'lista' ? 'hidden sm:inline' : '')}>{t.seccion.toLowerCase()} {t.duracionMin != null && `· ${t.duracionMin}'`}</span>
             </button>))}
           {res.length > 200 && <p className="col-span-full py-3 text-center text-xs text-suave">Mostrando 200 · afina la búsqueda para ver el resto</p>}
           {res.length === 0 && todas.length > 0 && <p className="col-span-full py-10 text-center text-sm text-suave">Ninguna tarea coincide. <button className="underline" onClick={() => setF(sinFiltros)}>Limpiar filtros</button></p>}

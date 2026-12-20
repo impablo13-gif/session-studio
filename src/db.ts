@@ -85,6 +85,8 @@ export async function importarBiblioteca(): Promise<{ nuevas: number; total: num
       procedencia: { ruta: r.procedencia.ruta, pagina: r.procedencia.pagina, sesionNum: r.procedencia['sesion_nº'], fecha: r.procedencia.fecha, extraida: r.procedencia.extraida },
     })
   })
+  // Esquemas retirados de la biblioteca (no eran campogramas): se quitan solo si la tarea sigue con la imagen original.
+  for (const r of raw) if (!r.grafico && have.has(r.id)) { const t = await db.tareas.get(r.id); if (t?.grafico === './img-tareas/' + r.id + '.png') await db.tareas.update(r.id, { grafico: null }) }
   await db.tareas.bulkAdd(nuevas)
   return { nuevas: nuevas.length, total: raw.length }
 }

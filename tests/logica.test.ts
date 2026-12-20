@@ -78,3 +78,9 @@ describe('horario, asistencia y uso', () => {
 })
 
 describe('diasDesde', () => { it('hoy son 0 días y nunca negativo', () => { expect(diasDesde(new Date().toISOString().slice(0, 10))).toBe(0); expect(diasDesde('2999-01-01')).toBe(0) }) })
+
+describe('filtros material y jugadores', () => {
+  const ts = [t({ id: 'm1', nombre: '4 vs 4 con porterías', material: 'Conos y petos' }), t({ id: 'm2', nombre: '5 vs 5 amplio', material: 'Balones' }), t({ id: 'm3', nombre: 'Rondo libre', material: 'balones' })]
+  it('filtra por material sin acentos ni mayúsculas', () => expect(buscar(ts, { ...sinFiltros, material: 'PETOS' }).map(x => x.id)).toEqual(['m1']))
+  it('filtra por jugadores disponibles y conserva las sin dato', () => expect(buscar(ts, { ...sinFiltros, jugMax: 8 }).map(x => x.id).sort()).toEqual(['m1', 'm3']))
+})

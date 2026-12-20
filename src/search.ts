@@ -1,10 +1,11 @@
 import type { Tarea } from './db'
 import { alternativas } from './sinonimos'
+import { jugadoresNecesarios } from './plan'
 export const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 export const formato = (t: Tarea) => { const m = norm(t.nombre).match(/(\d)\s*(?:vs|v)\s*(\d)/); return m ? `${m[1]} vs ${m[2]}` : '' }
-export interface Filtros { q: string; secciones: string[]; estados: string[]; etiquetas: string[]; formatos: string[]; soloGrafico: boolean; soloFav: boolean; verArchivadas: boolean; verDuplicadas: boolean; durMin: number | null; durMax: number | null }
-export const sinFiltros: Filtros = { q: '', secciones: [], estados: [], etiquetas: [], formatos: [], soloGrafico: false, soloFav: false, verArchivadas: false, verDuplicadas: false, durMin: null, durMax: null }
-export const nFiltros = (f: Filtros) => f.secciones.length + f.estados.length + f.etiquetas.length + f.formatos.length + +f.soloGrafico + +f.soloFav + +f.verArchivadas + +f.verDuplicadas + +(f.durMin != null) + +(f.durMax != null)
+export interface Filtros { q: string; secciones: string[]; estados: string[]; etiquetas: string[]; formatos: string[]; soloGrafico: boolean; soloFav: boolean; verArchivadas: boolean; verDuplicadas: boolean; durMin: number | null; durMax: number | null; material: string; jugMax: number | null }
+export const sinFiltros: Filtros = { q: '', secciones: [], estados: [], etiquetas: [], formatos: [], soloGrafico: false, soloFav: false, verArchivadas: false, verDuplicadas: false, durMin: null, durMax: null, material: '', jugMax: null }
+export const nFiltros = (f: Filtros) => f.secciones.length + f.estados.length + f.etiquetas.length + f.formatos.length + +f.soloGrafico + +f.soloFav + +f.verArchivadas + +f.verDuplicadas + +(f.durMin != null) + +(f.durMax != null) + +!!f.material.trim() + +(f.jugMax != null)
 
 const campos: [keyof Tarea, number][] = [['nombre', 6], ['objetivos', 3], ['descripcion', 1.5], ['observaciones', 1], ['reglas', 1], ['consignas', 1], ['variables', 1], ['progresiones', 1], ['material', 1], ['jugadores', 1]]
 /** Las palabras poco frecuentes en la biblioteca pesan más ("pivote" distingue más que "jugadores"). */
@@ -28,6 +29,9 @@ export function buscar(ts: Tarea[], f: Filtros): Tarea[] {
     if (f.soloFav && !t.favorita) continue
     if (f.durMin != null && (t.duracionMin ?? -1) < f.durMin) continue
     if (f.durMax != null && (t.duracionMin ?? 1e9) > f.durMax) continue
+    if (f.material.trim() && !norm(t.material).includes(norm(f.material.trim()))) continue
+    // Sin dato de jugadores no se excluye: mejor mostrarla que ocultar una tarea válida.
+    if (f.jugMax != null) { const n = jugadoresNecesarios(t); if (n != null && n > f.jugMax) continue }
     let score = 0
     if (toks.length) {
       const hay = campos.map(([k, w]) => [norm(String(t[k] ?? '')), w] as const).concat([[norm(t.etiquetas.join(' ')), 4]])

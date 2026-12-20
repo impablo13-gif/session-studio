@@ -22,8 +22,8 @@ const num = (v: string) => (v === '' ? null : Math.max(0, +v))
 const lunes = (iso: string) => { const d = new Date((iso || new Date().toISOString().slice(0, 10)) + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10) }
 const etiquetaSemana = (iso: string) => `Semana del ${new Date(iso + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}`
 const resumenIntensidad = (ss: Sesion[]) => INTENSIDADES.map(i => [i, ss.filter(s => s.intensidad === i).length] as const).filter(x => x[1]).map(([i, n]) => `${i} ×${n}`).join(', ')
-/** Etiquetas más repetidas en las tareas de la semana: una idea rápida de qué se trabajó. */
-const contenidos = (ss: Sesion[]) => { const c = new Map<string, number>(); for (const s of ss) for (const b of s.bloques) for (const t of b.tareas) for (const e of t.snapshot.etiquetas) c.set(e, (c.get(e) ?? 0) + 1); return [...c].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([e, n]) => `${e} (${n})`).join(', ') }
+/** Minutos por etiqueta en la semana (tarea sin duración cuenta como 0): qué se trabajó y cuánto. */
+const contenidos = (ss: Sesion[]) => { const c = new Map<string, number>(); for (const s of ss) for (const b of s.bloques) for (const t of b.tareas) for (const e of t.snapshot.etiquetas) c.set(e, (c.get(e) ?? 0) + (t.duracionMin ?? 0)); return [...c].filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([e, n]) => `${e} (${n} min)`).join(', ') }
 const nTareas = (s: Sesion) => s.bloques.reduce((a, b) => a + b.tareas.length, 0)
 const copiaDe = (s: Sesion, nombre: string, plantilla = false): Sesion => { const c = structuredClone(s); c.id = uid(); c.nombre = nombre; c.plantilla = plantilla; c.creada = c.modificada = Date.now(); c.bloques.forEach(b => { b.uid = uid(); b.tareas.forEach(t => (t.uid = uid())) }); return c }
 
@@ -171,7 +171,7 @@ function Hoja({ id, onBack }: { id: string; onBack: () => void }) {
                   <div key={t.uid} data-tuid={t.uid} draggable onDragStart={e => e.dataTransfer.setData('st', t.uid)} onDragOver={e => e.preventDefault()} onDrop={e => drop(e, b.uid, ti)} className={'rounded-xl border border-linea bg-papel/60 p-2.5 ' + (arr?.sobre === 't:' + t.uid ? 'ring-2 ring-acento' : '') + (arr?.uid === t.uid ? ' opacity-50' : '')}>
                     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
                       <button {...asa(t.uid)} className="mt-0.5 cursor-grab touch-none select-none px-1 text-lg leading-none text-suave" title="Arrastra para reordenar" aria-label="Arrastrar para reordenar (con el dedo o el ratón)">⋮⋮</button>
-                      {t.snapshot.grafico && <ImagenAmpliable src={t.snapshot.grafico} alt="Esquema" className="h-16 w-12 rounded object-cover" />}
+                      {t.snapshot.grafico && <ImagenAmpliable src={t.snapshot.grafico} alt="Esquema" className="h-16 w-20 rounded bg-papel object-contain" />}
                       <div className="min-w-[8rem] flex-1">
                         <div className="flex flex-wrap items-center gap-2">{hor?.tareas[t.uid] && <span className="chip !border-acento/40 !text-acento">{hor.tareas[t.uid].ini}</span>}
                           <span className="group relative"><button className="text-left text-sm font-semibold hover:underline" onClick={() => setDet(det === t.uid ? null : t.uid)}>{t.snapshot.nombre || '(sin nombre)'}</button>
@@ -229,7 +229,7 @@ function Panel({ bloques, destino, setDestino, onAdd, onClose }: { bloque: strin
         <p className="text-xs text-suave">{res.length} tareas · pulsa «Añadir» o arrastra la tarjeta a un bloque</p>
         {res.slice(0, 60).map(t => (
           <div key={t.id} draggable onDragStart={e => e.dataTransfer.setData('tarea', t.id)} className="flex gap-2 rounded-xl border border-linea p-2">
-            {t.grafico ? <img loading="lazy" src={t.grafico} alt="" className="h-16 w-12 rounded object-cover" /> : <div className="h-16 w-12 rounded bg-papel" />}
+            {t.grafico ? <img loading="lazy" src={t.grafico} alt="" className="h-16 w-20 rounded bg-papel object-contain" /> : <div className="h-16 w-20 rounded bg-papel" />}
             <div className="min-w-0 flex-1"><div className="line-clamp-2 text-sm font-medium">{t.nombre || `Sin nombre · ${t.seccion.toLowerCase()}`}</div><div className="line-clamp-2 text-xs text-suave">{t.objetivos || t.descripcion}</div><div className="mt-1 text-xs text-suave">{t.duracionMin != null && `${t.duracionMin}' `}{t.espacio}</div></div>
             <button className="btn self-center" onClick={() => { onAdd(t); setUlt(t.nombre || '(sin nombre)') }}>Añadir</button>
           </div>))}
