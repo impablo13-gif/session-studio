@@ -1,6 +1,6 @@
 // Service worker mínimo: la app funciona sin conexión tras la primera visita. Los datos de usuario viven en IndexedDB, no aquí.
 // Las llamadas a Gemini (otro origen) nunca se interceptan ni se cachean.
-const C = 'session-studio-v1'
+const C = 'session-studio-v2'
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(['./', './manifest.webmanifest', './data/biblioteca.json']).catch(() => {})).then(() => self.skipWaiting())) })
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())) })
 self.addEventListener('fetch', e => {
