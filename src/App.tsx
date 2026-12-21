@@ -23,11 +23,11 @@ export default function App() {
       <aside className="no-print hidden w-52 shrink-0 flex-col bg-pizarra text-white md:flex">
         <div className="flex items-center gap-2.5 px-5 pb-6 pt-5"><Marca /><b className="display text-xl font-semibold leading-none">Session<br />Studio</b></div>
         <nav className="flex flex-col gap-0.5 px-2" aria-label="Secciones">{NAV.map(([k, l, I]) =>
-          <button key={k} onClick={() => ir(k)} aria-current={vista === k ? 'page' : undefined} className={'flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition ' + (vista === k ? 'bg-white/12 text-white shadow-[inset_3px_0_0_#f5a700]' : 'text-white/65 hover:bg-white/8 hover:text-white')}><I size={18} aria-hidden />{l}</button>)}</nav>
+          <button key={k} onClick={() => ir(k)} aria-current={vista === k ? 'page' : undefined} className={'flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition ' + (vista === k ? 'bg-white/12 text-white' : 'text-white/65 hover:bg-white/8 hover:text-white')}><I size={18} aria-hidden className={vista === k ? 'text-balon' : ''} />{l}</button>)}</nav>
         <p className="mt-auto px-5 pb-4 text-xs text-white/40">Datos solo en este navegador</p>
       </aside>
       <main className="min-h-0 flex-1 overflow-hidden">{vista === 'sesiones' ? <Sesiones key={abrir ?? 'lista'} abrirId={abrir} /> : vista === 'tareas' ? <Biblioteca /> : vista === 'generador' ? <Generadores onAbrirSesion={id => { setAbrir(id); setVista('sesiones') }} /> : <Ajustes />}</main>
-      <nav className="no-print flex shrink-0 border-t border-white/10 bg-pizarra md:hidden" aria-label="Secciones">{NAV.map(([k, l, I]) =>
+      <nav className="no-print flex shrink-0 border-t border-white/10 bg-pizarra pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Secciones">{NAV.map(([k, l, I]) =>
         <button key={k} onClick={() => ir(k)} aria-current={vista === k ? 'page' : undefined} className={'flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ' + (vista === k ? 'text-balon' : 'text-white/65')}><I size={20} aria-hidden />{l}</button>)}</nav>
       <Avisos />
     </div>)

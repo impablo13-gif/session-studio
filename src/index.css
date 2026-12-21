@@ -22,8 +22,22 @@ h1{font-weight:700} h2,h3{font-weight:600}
 .chip{ @apply inline-flex items-center rounded-full border border-linea bg-papel px-2.5 py-0.5 text-xs text-suave }
 .chip-on{ @apply border-acento bg-acento text-white }
 .input{ @apply w-full rounded-lg border border-linea bg-hoja px-3 py-2 text-sm outline-none transition focus:border-acento focus:ring-2 focus:ring-acento/20 }
+.btn-icono{ @apply min-w-10 px-2.5 }
+/* Dedo: objetivos de 40px y texto de 16px para que iOS no haga zoom al enfocar. */
+@media (pointer: coarse), (max-width: 640px){ .btn{min-height:40px;min-width:40px} .chip{min-height:30px} .input{font-size:16px} input[type=checkbox],input[type=radio]{width:18px;height:18px} }
+button,summary,label{touch-action:manipulation}
+input[type=checkbox],input[type=radio]{accent-color:var(--color-acento)}
+::selection{background:rgb(20 86 224 / .2)}
 .card{ @apply rounded-2xl border border-linea bg-hoja shadow-hoja }
 /* Marcador: los minutos se leen como en el pabellón. */
 .marcador{ font-family:var(--font-display); font-weight:700; font-variant-numeric:tabular-nums; line-height:1 }
 @media (prefers-reduced-motion: reduce){ *{transition:none!important;animation:none!important} }
-@media print { .no-print{display:none!important} }
+/* Hoja de pista: en A4 la rejilla reparte el alto para que todo quepa en una página. */
+.hoja-pista{max-width:210mm}
+.rejilla-pista{display:grid;grid-template-columns:1fr}
+.rejilla-pista img{max-height:40vh}
+@media (min-width:640px){ .rejilla-pista{grid-template-columns:1fr 1fr} }
+@media print { .no-print{display:none!important}
+  .hoja-pista{display:flex;flex-direction:column;height:270mm;max-width:none;overflow:hidden}
+  .rejilla-pista{flex:1;min-height:0;grid-template-columns:1fr 1fr;grid-template-rows:repeat(var(--filas),minmax(0,1fr))}
+  .rejilla-pista img{max-height:none} }

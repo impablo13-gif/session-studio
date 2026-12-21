@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Download } from 'lucide-react'
 import { descargar, generar, OPC_DEF, type Doc, type Formato, type Opciones } from './exportar'
 import { useEscape } from './useEscape'
 import { useFocusTrap } from './useFocusTrap'
@@ -11,8 +13,8 @@ const guardadas = (): Opciones => ({ ...OPC_DEF, ...JSON.parse(localStorage.getI
 export default function BotonesExportar({ doc }: { doc: () => Doc }) {
   const [abierto, setAbierto] = useState(false)
   return <>
-    <button className="btn no-print" onClick={() => setAbierto(true)}>Exportar…</button>
-    {abierto && <Modal d={doc()} onClose={() => setAbierto(false)} />}
+    <button className="btn btn-icono no-print" onClick={() => setAbierto(true)} aria-label="Exportar"><Download size={17} aria-hidden /><span className="hidden md:inline">Exportar…</span></button>
+    {abierto && createPortal(<Modal d={doc()} onClose={() => setAbierto(false)} />, document.body)}
   </>
 }
 

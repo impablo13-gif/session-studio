@@ -4,7 +4,7 @@ import { db, nuevaTarea, type Tarea } from './db'
 import { buscar, formato, nFiltros, sinFiltros, type Filtros } from './search'
 import Ficha from './Ficha'
 import Revision from './Revision'
-import { diasDesde, usoPorTarea } from './plan'
+import { diasDesde, ordenValoracion, usoPorTarea } from './plan'
 
 type Vista = 'tarjetas' | 'lista' | 'compacta'
 const toggle = (a: string[], v: string) => (a.includes(v) ? a.filter(x => x !== v) : [...a, v])
@@ -19,7 +19,7 @@ const cuenta = (xs: string[]) => Object.entries(xs.reduce<Record<string, number>
 export default function Biblioteca() {
   const todas = useLiveQuery(() => db.tareas.toArray(), []) ?? []
   const [f, setF] = useState<Filtros>(sinFiltros)
-  const [vista, setVista] = useState<Vista>('tarjetas')
+  const [vista, setVista] = useState<Vista>(() => (localStorage.getItem('ss.vista') as Vista) || 'tarjetas')
   const [abierta, setAbierta] = useState<string | null>(null)
   const [panel, setPanel] = useState(false)
   const [revisando, setRevisando] = useState(false)
@@ -27,7 +27,7 @@ export default function Biblioteca() {
   const sesiones = useLiveQuery(() => db.sesiones.toArray(), []) ?? []
   const usos = useMemo(() => usoPorTarea(sesiones), [sesiones])
   const [sinUsar, setSinUsar] = useState(false)
-  const res = useMemo(() => buscar(todas, f).filter(t => { if (!sinUsar) return true; const u = usos.get(t.id); return !u || diasDesde(u.ultima) > 30 }), [todas, f, sinUsar, usos])
+  const res = useMemo(() => buscar(todas, f).filter(t => { if (!sinUsar) return true; const u = usos.get(t.id); return !u || diasDesde(u.ultima) > 30 }).sort((a, b) => (f.q ? 0 : ordenValoracion(usos.get(a.id)?.valoracion) - ordenValoracion(usos.get(b.id)?.valoracion))), [todas, f, sinUsar, usos])
   const base = todas.filter(t => !t.archivada && t.estado !== 'duplicada')
   const set = (p: Partial<Filtros>) => setF({ ...f, ...p })
   const nf = nFiltros(f)
@@ -59,9 +59,9 @@ export default function Biblioteca() {
       {panel && <div className="fixed inset-0 z-20 overflow-y-auto bg-hoja p-4 lg:hidden"><div className="mb-3 flex justify-between"><b>Filtros</b><button className="btn" onClick={() => setPanel(false)}>Ver {res.length} resultados</button></div>{filtros}</div>}
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-2 border-b border-linea p-3">
-          <input autoFocus={matchMedia('(hover:hover)').matches} className="input min-w-48 flex-1" placeholder="Buscar por nombre, objetivo, contenido, reglas…" value={f.q} onChange={e => set({ q: e.target.value })} aria-label="Buscar tareas" />
+          <input autoFocus={matchMedia('(hover:hover)').matches} className="input min-w-0 basis-40 flex-1" placeholder="Buscar por nombre, objetivo, contenido, reglas…" value={f.q} onChange={e => set({ q: e.target.value })} aria-label="Buscar tareas" />
           <button className="btn lg:hidden" onClick={() => setPanel(true)}>Filtros{nf ? ` (${nf})` : ''}</button>
-          <div className="flex overflow-hidden rounded-lg border border-linea" role="group" aria-label="Vista">{(['tarjetas', 'lista', 'compacta'] as Vista[]).map(v => <button key={v} onClick={() => setVista(v)} className={'px-2.5 py-1.5 text-xs ' + (vista === v ? 'bg-pizarra text-white' : 'bg-hoja')}>{v}</button>)}</div>
+          <div className="flex overflow-hidden rounded-lg border border-linea" role="group" aria-label="Vista">{(['tarjetas', 'lista', 'compacta'] as Vista[]).map(v => <button key={v} onClick={() => { setVista(v); localStorage.setItem('ss.vista', v) }} aria-pressed={vista === v} className={'px-2.5 py-1.5 text-xs ' + (vista === v ? 'bg-pizarra text-white' : 'bg-hoja')}>{v}</button>)}</div>
           {pend > 0 && <button className="btn" onClick={() => setRevisando(true)}>Revisar ({pend})</button>}
           <button className="btn btn-p" onClick={crear}>+ Nueva tarea</button>
         </div>
@@ -69,10 +69,10 @@ export default function Biblioteca() {
         <div className={'flex-1 overflow-y-auto px-4 pb-6 ' + (vista === 'tarjetas' ? 'grid auto-rows-min gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-1')}>
           {res.slice(0, 200).map(t => vista === 'tarjetas' ? (
             <button key={t.id} onClick={() => setAbierta(t.id)} className="overflow-hidden rounded-xl border border-linea bg-hoja text-left shadow-hoja transition hover:border-acento/50">
-              <div className={'flex items-center justify-center bg-papel ' + (t.grafico ? 'h-36' : 'h-12')}>{t.grafico ? <img loading="lazy" src={t.grafico} alt="" className="h-full object-contain" /> : <span className="text-xs text-suave">sin esquema</span>}</div>
+              <div className={'flex items-center justify-center bg-papel ' + (t.grafico ? 'h-36' : 'hidden')}>{t.grafico && <img loading="lazy" src={t.grafico} alt="" className="h-full object-contain" />}</div>
               <div className="p-3"><div className="line-clamp-2 text-sm font-semibold">{t.favorita && '★ '}{titulo(t)}</div>
                 <div className="mt-1 line-clamp-2 text-xs text-suave">{t.objetivos || t.descripcion}</div>
-                <div className="mt-2 flex flex-wrap gap-1">{usos.get(t.id) && <span className="chip !border-acento/40 !text-acento">usada {usos.get(t.id)!.veces}×</span>}{t.seccion && <span className="chip">{t.seccion.toLowerCase()}</span>}{t.duracionMin != null && <span className="chip">{t.duracionMin}'</span>}{t.espacio && <span className="chip">{t.espacio}</span>}{t.etiquetas.map(e => <span key={e} className="chip">{e}</span>)}</div></div>
+                <div className="mt-2 flex flex-wrap gap-1">{usos.get(t.id) && <span className="chip !border-acento/40 !text-acento">usada {usos.get(t.id)!.veces}×</span>}{usos.get(t.id)?.valoracion && <span className={'chip ' + (usos.get(t.id)!.valoracion === 'repetir' ? '!border-ok !text-ok' : usos.get(t.id)!.valoracion === 'cambiar' ? '!text-aviso' : '!text-peligro')}>{usos.get(t.id)!.valoracion}</span>}{t.seccion && <span className="chip">{t.seccion.toLowerCase()}</span>}{t.duracionMin != null && <span className="chip">{t.duracionMin}'</span>}{t.espacio && <span className="chip">{t.espacio}</span>}{t.etiquetas.map(e => <span key={e} className="chip">{e}</span>)}</div></div>
             </button>
           ) : (
             <button key={t.id} onClick={() => setAbierta(t.id)} className={'flex w-full items-center gap-3 rounded-lg border border-linea bg-hoja text-left hover:border-tinta/40 ' + (vista === 'lista' ? 'p-2.5' : 'px-2.5 py-1')}>

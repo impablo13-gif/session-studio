@@ -36,7 +36,7 @@ export default function GeneradorSesion({ onAbrir }: { onAbrir: (id: string) => 
   const aBiblioteca = async (bi: number, t: SesionTarea) => { await db.tareas.add({ ...t.snapshot, modificada: Date.now() }); mutar(bi, t.uid, x => { x.tareaId = x.snapshot.id }); setAviso(`«${t.snapshot.nombre}» guardada en la biblioteca como pendiente de revisión.`) }
   const dibujar = (bi: number, t: SesionTarea) => ejecutar('Dibujando el esquema…', async () => {
     const d = await generarEsquema(t.snapshot); const png = await rasterizarDiagrama(d)
-    if (t.tareaId) await db.tareas.update(t.tareaId, { campograma: d, grafico: png })
+    if (t.tareaId) await db.tareas.update(t.tareaId, { campograma: d, grafico: png, modificada: Date.now() })
     mutar(bi, t.uid, x => { x.snapshot.campograma = d; x.snapshot.grafico = png })
   })
   const quitar = (bi: number, u: string) => { if (!r) return; const s = structuredClone(r.sesion); s.bloques[bi].tareas = s.bloques[bi].tareas.filter(t => t.uid !== u); setR({ ...r, sesion: s, avisos: comprobar(s, p) }) }

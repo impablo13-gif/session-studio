@@ -68,6 +68,11 @@ describe('horario, asistencia y uso', () => {
   it('sin hora de inicio no hay horario', () => { expect(horario(nuevaSesion())).toBeNull() })
   it('estima jugadores y avisa solo si faltan', () => {
     expect(jugadoresNecesarios(t({ nombre: '4 vs 4 en 20 x 20' }))).toBe(8)
+    expect(jugadoresNecesarios(t({ nombre: '3 vs 3 + 2 comodines (pívots) por equipo + porteros' }))).toBe(10)
+    expect(jugadoresNecesarios(t({ nombre: '4 vs 4 + 1 comodín' }))).toBe(9)
+    expect(jugadoresNecesarios(t({ nombre: '3 vs 3 + un comodín por equipo' }))).toBe(8)
+    expect(jugadoresNecesarios(t({ nombre: '3 vs 3 + pívot (5 vs 5 + porteros)' }))).toBe(10)
+    expect(jugadoresNecesarios(t({ nombre: 'Partido (rechaces tras 1 vs 1)' }))).toBeNull()
     expect(avisoAsistencia(t({ nombre: '5 vs 5' }), 8, null)).toMatch(/10/); expect(avisoAsistencia(t({ nombre: '5 vs 5' }), 12, null)).toBeNull()
     expect(avisoAsistencia(t({ nombre: 'Salida con portero' }), 10, 0)).toMatch(/portero/)
   })
@@ -90,5 +95,60 @@ describe('foto en la petición a Gemini', () => {
   it('sin foto solo texto; con foto añade inlineData', () => {
     expect(partesUsuario('hola')).toEqual([{ text: 'hola' }])
     expect(partesUsuario('hola', { mime: 'image/jpeg', data: 'QUJD' })[1]).toEqual({ inlineData: { mimeType: 'image/jpeg', data: 'QUJD' } })
+  })
+})
+
+import { sumarDias, textoSesion } from '../src/plan'
+describe('enviar y repetir sesión', () => {
+  it('suma semanas cruzando mes y cambio de hora', () => { expect(sumarDias('2026-12-28', 7)).toBe('2027-01-04'); expect(sumarDias('2027-03-26', 7)).toBe('2027-04-02') })
+  it('escribe horas, tareas y omite bloques vacíos', () => {
+    const t = { uid: 't', duracionMin: 10, snapshot: { nombre: 'Rondo' } }
+    const txt = textoSesion({ nombre: 'MD-2', fecha: '2027-01-04', horaInicio: '20:00', bloques: [{ uid: 'a', nombre: 'Calentamiento', tareas: [t] }, { uid: 'b', nombre: 'Vacío', tareas: [] }] } as any)
+    expect(txt).toContain("• 20:00 Rondo (10')"); expect(txt).toContain('04/01/2027'); expect(txt).not.toContain('Vacío')
+  })
+})
+
+import { alternativasPara, diaPartido, sinTocar } from '../src/plan'
+import { planJuntar } from '../src/juntar'
+describe('hoy somos menos', () => {
+  it('propone solo tareas que salen, de la misma parte y no descartadas', () => {
+    const o = t({ id: 'o', nombre: '5 vs 5 salida de presión', seccion: 'PARTE PRINCIPAL' })
+    const todas = [o, t({ id: 'si', nombre: '4 vs 4 salida de presión', seccion: 'PARTE PRINCIPAL' }), t({ id: 'grande', nombre: '6 vs 6', seccion: 'PARTE PRINCIPAL' }), t({ id: 'otra', nombre: '3 vs 3', seccion: 'CALENTAMIENTO' }), t({ id: 'sindato', nombre: 'Salida de presión', seccion: 'PARTE PRINCIPAL' })]
+    expect(alternativasPara(todas, o, 9, null, new Set()).map(x => x.id)).toEqual(['si'])
+    expect(alternativasPara(todas, o, 9, null, new Set(), new Map([['si', { veces: 1, ultima: '', notas: [], valoracion: 'descartar' }]]))).toEqual([])
+  })
+})
+describe('mes', () => {
+  const s = (fecha: string, extra: any = {}) => ({ ...nuevaSesion(), fecha, ...extra })
+  it('cuenta los días hasta el partido', () => {
+    const ss = [s('2027-01-09', { intensidad: 'partido' })]
+    expect(diaPartido(ss, '2027-01-07')).toBe('MD-2'); expect(diaPartido(ss, '2027-01-09')).toBe('Partido'); expect(diaPartido(ss, '2027-01-10')).toBeNull(); expect(diaPartido(ss, '2026-12-01')).toBeNull()
+  })
+  it('lista lo que lleva 3 semanas sin trabajarse', () => {
+    const a = s('2027-01-05'); a.bloques[0].tareas.push(tareaEnSesion(t({ nombre: 'Rondo' })))
+    const b = s('2026-12-01'); b.bloques[0].tareas.push(tareaEnSesion(t({ nombre: 'Finalización' })))
+    const r = sinTocar([a, b], '2027-01-10'); expect(r.map(x => x.tema)).not.toContain('Posesión'); expect(r.find(x => x.tema === 'Finalización')!.ultima).toBe('2026-12-01')
+  })
+})
+describe('juntar dispositivos', () => {
+  const ses = (id: string, modificada: number) => ({ ...nuevaSesion(), id, modificada })
+  const datos = (p: any = {}) => ({ tareas: [], sesiones: [], historial: [], borradas: {}, ...p })
+  it('gana lo más reciente y lo borrado no reaparece', () => {
+    const p = planJuntar(datos({ sesiones: [ses('vieja', 10), ses('mia', 50), ses('borradaAlli', 10)], borradas: { borradaAqui: 100 } }),
+      datos({ sesiones: [ses('vieja', 20), ses('mia', 40), ses('borradaAqui', 90), ses('nueva', 5)], borradas: { borradaAlli: 30 } }))
+    expect(p.sesiones.map(x => x.id)).toEqual(['vieja', 'nueva']); expect(p.quitarSesiones.map(x => x.id)).toEqual(['borradaAlli'])
+  })
+  it('una tarea importada sin tocar no pisa una editada, aunque se instalara después', () => {
+    const editada = t({ id: 'x', origen: 'importada', creada: 1000, modificada: 9000 }), intacta = t({ id: 'x', origen: 'importada', creada: 50000, modificada: 50000 })
+    expect(planJuntar(datos({ tareas: [editada] }), datos({ tareas: [intacta] })).tareas).toEqual([])
+    expect(planJuntar(datos({ tareas: [intacta] }), datos({ tareas: [editada] })).tareas).toHaveLength(1)
+  })
+})
+
+describe('contenidos a mano', () => {
+  it('lo puesto a mano sustituye a lo deducido, también en sesiones ya creadas', () => {
+    const lib = t({ id: 'r', nombre: 'Rondo' }), se = { ...nuevaSesion(), fecha: '2027-01-05' }; se.bloques[0].tareas.push(tareaEnSesion(lib))
+    const r = sinTocar([se], '2027-01-10', 21, [{ ...lib, temas: ['Finalización', 'Juego de pívot'] }])
+    expect(r.map(x => x.tema)).toContain('Posesión'); expect(r.map(x => x.tema)).not.toContain('Finalización'); expect(r.map(x => x.tema)).not.toContain('Juego de pívot')
   })
 })

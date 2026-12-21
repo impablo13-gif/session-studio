@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { limpiarTexto, CAMPOS_TEXTO } from './limpieza'
-import { db, guardarTarea, exportarTodo, importarBiblioteca, validarCopia } from './db'
+import { db, guardarTarea, exportarTodo, importarBiblioteca, validarCopia, marcarBorrada } from './db'
+import { planJuntar, datosLocales, aplicarJuntar, deshacerJuntar } from './juntar'
 import ConfigGemini from './ConfigGemini'
 import { exportarBibliotecaExcel, leerMarca, type Marca } from './exportar'
 import { copiarAhora, elegirCarpeta, estadoCopia, quitarCarpeta, soportada } from './autocopia'
@@ -31,9 +32,26 @@ export default function Ajustes() {
     try {
       const c = validarCopia(JSON.parse(await file.text()))
       if (!confirm(`Se añadirán o actualizarán ${c.tareas.length} tareas y ${c.sesiones.length} sesiones${c.descartadas ? ` (${c.descartadas} elementos dañados se omitirán)` : ''}. No se borra nada existente. ¿Continuar?`)) return
-      await db.tareas.bulkPut(c.tareas); await db.sesiones.bulkPut(c.sesiones); await db.historial.bulkAdd(c.historial); setMsg(`Copia restaurada${c.descartadas ? `; ${c.descartadas} elementos dañados omitidos` : ''}.`)
+      await db.tareas.bulkPut(c.tareas); await db.sesiones.bulkPut(c.sesiones); await db.historial.bulkAdd(c.historial); for (const x of [...c.tareas, ...c.sesiones]) await marcarBorrada(x.id, false); setMsg(`Copia restaurada${c.descartadas ? `; ${c.descartadas} elementos dañados omitidos` : ''}.`)
     } catch (e: any) { setMsg('Error: ' + e.message) }
   }
+  const puedeDeshacer = useLiveQuery(async () => !!(await db.ajustes.get('antesDeJuntar')), [])
+  const enviarDatos = async () => {
+    const nombre = `session-studio-${new Date().toISOString().slice(0, 10)}.json`
+    const file = new File([JSON.stringify(await exportarTodo())], nombre, { type: 'application/json' })
+    try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return } } catch (e: any) { if (e?.name === 'AbortError') return }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = nombre; a.click(); setMsg('Archivo descargado: pásalo al otro dispositivo (correo, WhatsApp o Drive) y júntalo allí.')
+  }
+  const juntar = async (file: File) => {
+    try {
+      const p = planJuntar(await datosLocales(), validarCopia(JSON.parse(await file.text())))
+      const quitan = p.quitarSesiones.length + p.quitarTareas.length
+      if (!p.sesiones.length && !p.tareas.length && !quitan) { setMsg('No hay nada más nuevo en ese archivo.'); return }
+      if (!confirm(`Del otro dispositivo llegan ${p.sesiones.length} sesiones y ${p.tareas.length} tareas nuevas o más recientes${quitan ? `, y se quitan ${p.quitarSesiones.length} sesiones y ${p.quitarTareas.length} tareas que borraste allí` : ''}. Si algo cambió en los dos, se queda lo más reciente. Podrás deshacerlo. ¿Continuar?`)) return
+      await aplicarJuntar(p); setMsg('Datos juntados.')
+    } catch (e: any) { setMsg('Error: ' + e.message) }
+  }
+  const deshacerUnion = async () => { if (!confirm('Se vuelve a como estaba antes de la última unión. Lo que hayas cambiado después en esas sesiones o tareas se pierde. ¿Continuar?')) return; setMsg((await deshacerJuntar()) ? 'Unión deshecha.' : 'No hay nada que deshacer.') }
   return (
     <div className="h-full overflow-y-auto"><div className="mx-auto max-w-2xl space-y-8 p-4 sm:p-8">
       <h1 className="text-4xl">Ajustes</h1>
@@ -45,6 +63,11 @@ export default function Ajustes() {
         <p className="text-sm text-suave">Los datos viven solo en este navegador: haz copias con regularidad.</p>
         <div className="flex gap-2"><button className="btn" onClick={exp}>Descargar copia (JSON)</button>
           <label className="btn cursor-pointer">Restaurar copia<input type="file" accept=".json" hidden onChange={e => e.target.files?.[0] && rest(e.target.files[0])} /></label></div></section>
+      <section className="space-y-2"><h2 className="text-xl">Ordenador y móvil</h2>
+        <p className="text-sm text-suave">Envía los datos de un dispositivo y júntalos en el otro. No se sustituye todo: de cada sesión y tarea se queda la versión más reciente. Para dejarlos iguales, repítelo en sentido contrario.</p>
+        <div className="flex flex-wrap gap-2"><button className="btn btn-p" onClick={enviarDatos}>Enviar mis datos</button>
+          <label className="btn cursor-pointer">Juntar un archivo recibido<input type="file" accept=".json" hidden onChange={e => { e.target.files?.[0] && juntar(e.target.files[0]); e.target.value = '' }} /></label>
+          {puedeDeshacer && <button className="btn" onClick={deshacerUnion}>Deshacer la última unión</button>}</div></section>
       <section className="space-y-2"><h2 className="text-xl">Limpiar textos importados</h2>
         <p className="text-sm text-suave">Une líneas cortadas, pega la numeración a su texto y quita viñetas sueltas en toda la biblioteca. Primero ves cuántas tareas cambiarían.</p>
         <button className="btn" onClick={revisarLimpieza}>Buscar textos rotos</button>

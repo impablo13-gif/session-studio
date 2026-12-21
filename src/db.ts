@@ -19,6 +19,7 @@ export interface Tarea {
   campograma?: any           // esquema editable (JSON) si se dibujó/generó en la app
   graficoOriginal?: string | null // imagen importada previa, conservada al reemplazar el esquema
   etiquetas: string[]
+  temas?: string[]           // contenidos puestos a mano; sin definir = deducidos del texto
   favorita: boolean
   archivada: boolean
   origen: 'importada' | 'manual' | 'ia'
@@ -30,7 +31,8 @@ export interface Tarea {
 }
 export interface Historial { id?: number; tareaId: string; ts: number; motivo: string; snapshot: Tarea }
 // Sesión: documento anidado; cada tarea incorporada lleva una COPIA (snapshot) → adaptar/archivar no altera el original ni la sesión.
-export interface SesionTarea { nota?: string; uid: string; tareaId: string | null; snapshot: Tarea; duracionMin: number | null; adaptacion: string; tipo: 'biblioteca' | 'adaptada' | 'generada'; justificacion?: string }
+export type Valoracion = 'repetir' | 'cambiar' | 'descartar'
+export interface SesionTarea { valoracion?: Valoracion; nota?: string; uid: string; tareaId: string | null; snapshot: Tarea; duracionMin: number | null; adaptacion: string; tipo: 'biblioteca' | 'adaptada' | 'generada'; justificacion?: string }
 export interface Bloque { pausaMin?: number | null; uid: string; nombre: string; objetivo: string; duracionMin: number | null; observaciones: string; tareas: SesionTarea[] }
 export interface Sesion { horaInicio?: string; porteros?: number | null; intensidad?: string; balance?: string; id: string; nombre: string; fecha: string; equipo: string; categoria: string; temporada: string; microciclo: string; jugadores: number | null; objetivoPrincipal: string; observaciones: string; origen?: 'manual' | 'ia'; plantilla?: boolean; justificacion?: string; dia?: string; duracionPrevista?: number | null; entrenadores?: string; lugar?: string; bloques: Bloque[]; creada: number; modificada: number }
 export interface Ajuste { clave: string; valor: unknown }
@@ -91,7 +93,15 @@ export async function importarBiblioteca(): Promise<{ nuevas: number; total: num
   return { nuevas: nuevas.length, total: raw.length }
 }
 export async function exportarTodo() {
-  return { formato: 'session-studio-copia', version: 1, fecha: new Date().toISOString(), tareas: await db.tareas.toArray(), sesiones: await db.sesiones.toArray(), historial: await db.historial.toArray() }
+  return { formato: 'session-studio-copia', version: 1, fecha: new Date().toISOString(), tareas: await db.tareas.toArray(), sesiones: await db.sesiones.toArray(), historial: await db.historial.toArray(), borradas: await leerBorradas() }
+}
+
+/** Registro de eliminaciones (id → cuándo), para que al juntar dos dispositivos lo borrado no reaparezca. */
+export const leerBorradas = async () => ((await db.ajustes.get('borradas'))?.valor ?? {}) as Record<string, number>
+export async function marcarBorrada(id: string, borrada = true) {
+  const m = await leerBorradas()
+  if (borrada) m[id] = Date.now(); else delete m[id]
+  await db.ajustes.put({ clave: 'borradas', valor: m })
 }
 
 export const bloquesIniciales = (): Bloque[] => ['Calentamiento', 'Parte principal', 'Vuelta a la calma'].map(n => ({ uid: uid(), nombre: n, objetivo: '', duracionMin: null, observaciones: '', tareas: [] }))
@@ -99,11 +109,12 @@ export const nuevaSesion = (): Sesion => ({ id: uid(), nombre: 'Nueva sesión', 
 export const tareaEnSesion = (t: Tarea): SesionTarea => ({ uid: uid(), tareaId: t.id, snapshot: structuredClone(t), duracionMin: t.duracionMin, adaptacion: '', tipo: 'biblioteca' })
 
 /** Valida y normaliza una copia de seguridad antes de restaurarla (evita que un JSON dañado rompa la app). */
-export function validarCopia(d: any): { tareas: Tarea[]; sesiones: Sesion[]; historial: Historial[]; descartadas: number } {
+export function validarCopia(d: any): { tareas: Tarea[]; sesiones: Sesion[]; historial: Historial[]; borradas: Record<string, number>; descartadas: number } {
   if (!d || d.formato !== 'session-studio-copia' || !Array.isArray(d.tareas) || !Array.isArray(d.sesiones)) throw new Error('No es una copia válida de Session Studio')
   let descartadas = 0
-  const tareas = d.tareas.filter((t: any) => (typeof t?.id === 'string' && t.id) ? true : (descartadas++, false)).map((t: any) => nuevaTarea({ ...t, etiquetas: Array.isArray(t.etiquetas) ? t.etiquetas.map(String) : [], camposFaltantes: Array.isArray(t.camposFaltantes) ? t.camposFaltantes : [], relaciones: Array.isArray(t.relaciones) ? t.relaciones : [] }))
+  const tareas = d.tareas.filter((t: any) => (typeof t?.id === 'string' && t.id) ? true : (descartadas++, false)).map((t: any) => nuevaTarea({ ...t, etiquetas: Array.isArray(t.etiquetas) ? t.etiquetas.map(String) : [], temas: Array.isArray(t.temas) ? t.temas.map(String) : undefined, camposFaltantes: Array.isArray(t.camposFaltantes) ? t.camposFaltantes : [], relaciones: Array.isArray(t.relaciones) ? t.relaciones : [] }))
   const sesiones = d.sesiones.filter((s: any) => (typeof s?.id === 'string' && Array.isArray(s.bloques)) ? true : (descartadas++, false)).map((s: any) => ({ ...nuevaSesion(), ...s, bloques: s.bloques.map((b: any) => ({ uid: b?.uid ?? uid(), nombre: String(b?.nombre ?? ''), objetivo: String(b?.objetivo ?? ''), duracionMin: Number.isFinite(b?.duracionMin) ? b.duracionMin : null, observaciones: String(b?.observaciones ?? ''), tareas: (Array.isArray(b?.tareas) ? b.tareas : []).filter((t: any) => t?.snapshot && typeof t.snapshot.id === 'string').map((t: any) => ({ ...t, snapshot: nuevaTarea(t.snapshot), uid: t.uid ?? uid(), adaptacion: String(t.adaptacion ?? '') })) })) }))
   const historial = (Array.isArray(d.historial) ? d.historial : []).filter((h: any) => typeof h?.tareaId === 'string' && h?.snapshot?.id).map(({ id: _omit, ...h }: any) => h)
-  return { tareas, sesiones, historial, descartadas }
+  const borradas = Object.fromEntries(Object.entries(d.borradas && typeof d.borradas === 'object' ? d.borradas : {}).filter(([, v]) => Number.isFinite(v))) as Record<string, number>
+  return { tareas, sesiones, historial, borradas, descartadas }
 }

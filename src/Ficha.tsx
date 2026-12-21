@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
 import ImagenAmpliable from './ImagenAmpliable'
 import { limpiarTexto, CAMPOS_TEXTO } from './limpieza'
-import { diasDesde, usoPorTarea } from './plan'
+import { diasDesde, usoPorTarea, temasDe, TEMAS_BASE } from './plan'
 import { avisar } from './toast'
 import { useFocusTrap } from './useFocusTrap'
-import { db, guardarTarea, nuevaTarea, uid, type Tarea } from './db'
+import { db, guardarTarea, marcarBorrada, nuevaSesion, nuevaTarea, tareaEnSesion, uid, type Tarea } from './db'
 import { useLiveQuery } from 'dexie-react-hooks'
 import EditorCampograma from './campograma/Editor'
 import Leyenda from './Leyenda'
@@ -24,7 +24,7 @@ export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: ()
   const rel = useLiveQuery(async () => t ? (await db.tareas.bulkGet(t.relaciones.map(r => r.id))).filter(Boolean) as Tarea[] : [], [t?.relaciones])
   const sesiones = useLiveQuery(() => db.sesiones.toArray(), []) ?? []
   const [ed, setEd] = useState<Tarea | null>(null)
-  const [tag, setTag] = useState('')
+  const [tag, setTag] = useState(''), [tema, setTema] = useState('')
   const [verHist, setVerHist] = useState(false)
   const [campo, setCampo] = useState(false)
   const aside = useRef<HTMLElement>(null)
@@ -35,8 +35,22 @@ export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: ()
   const upd = (k: keyof Tarea, v: any) => setEd({ ...act, [k]: v })
   const guardar = async () => { await guardarTarea(ed!, 'edición'); setEd(null) }
   const duplicar = async () => { const c = nuevaTarea({ ...t, id: uid(), nombre: t.nombre + ' (copia)', origen: 'manual', estado: 'manual', relaciones: [{ tipo: 'variante', id: t.id }], favorita: false, creada: Date.now() }); await db.tareas.add(c); onOpen(c.id) }
-  const eliminar = async () => { const h = await db.historial.where('tareaId').equals(id).toArray(); await db.historial.where('tareaId').equals(id).delete(); await db.tareas.delete(id); onClose(); avisar(`Tarea «${t.nombre || 'sin nombre'}» eliminada`, async () => { await db.tareas.put(t); await db.historial.bulkPut(h) }) }
+  const eliminar = async () => { const h = await db.historial.where('tareaId').equals(id).toArray(); await db.historial.where('tareaId').equals(id).delete(); await db.tareas.delete(id); await marcarBorrada(id); onClose(); avisar(`Tarea «${t.nombre || 'sin nombre'}» eliminada`, async () => { await db.tareas.put(t); await db.historial.bulkPut(h); await marcarBorrada(id, false) }) }
   const uso = usoPorTarea(sesiones).get(id)
+  const hoy = new Date().toISOString().slice(0, 10)
+  // Próximas primero (la más cercana arriba); después las pasadas recientes.
+  const destinos = sesiones.filter(s => !s.plantilla).sort((a, b) => (+(a.fecha < hoy) - +(b.fecha < hoy)) || (a.fecha < hoy ? b.fecha.localeCompare(a.fecha) : a.fecha.localeCompare(b.fecha))).slice(0, 8)
+  const aSesion = async (sid: string) => {
+    const previa = sid === 'nueva' ? undefined : await db.sesiones.get(sid)
+    const s = previa ? structuredClone(previa) : nuevaSesion()
+    // La sección de la tarea decide el bloque; si no encaja ninguno, la parte principal (o el primero).
+    const busca = (n: string) => s.bloques.find(b => b.nombre.toLowerCase() === n.toLowerCase())
+    let b = busca(t.seccion) ?? busca('parte principal') ?? s.bloques[0]
+    if (!b) { b = { uid: uid(), nombre: 'Parte principal', objetivo: '', duracionMin: null, observaciones: '', tareas: [] }; s.bloques.push(b) }
+    b.tareas.push(tareaEnSesion(t)); s.modificada = Date.now()
+    await db.sesiones.put(s)
+    avisar(`Añadida a «${s.nombre || 'sin nombre'}» (${b.nombre})`, () => previa ? db.sesiones.put(previa) : db.sesiones.delete(s.id))
+  }
   const limpiar = () => { const n = { ...act } as any; for (const k of CAMPOS_TEXTO) if (typeof n[k] === 'string') n[k] = limpiarTexto(n[k]); setEd(n) }
   const vacio = <span className="text-suave/70 italic">pendiente</span>
   return (
@@ -53,7 +67,10 @@ export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: ()
         </div>
         <button className="btn" onClick={onClose} aria-label="Cerrar">✕</button>
       </header>
-      <div className="flex flex-wrap gap-2 border-b border-linea px-4 py-2">
+      <div className="flex gap-2 overflow-x-auto border-b border-linea px-4 py-2 sm:flex-wrap [&>*]:shrink-0">
+        {!ed && <select className="btn btn-p max-w-44" value="" aria-label="Añadir esta tarea a una sesión" onChange={e => e.target.value && aSesion(e.target.value)}>
+          <option value="">+ Añadir a sesión</option><option value="nueva">Nueva sesión</option>
+          {destinos.map(s => <option key={s.id} value={s.id}>{s.fecha.split('-').reverse().slice(0, 2).join('/')} · {s.nombre || 'Sin nombre'}</option>)}</select>}
         {ed ? <><button className="btn btn-p" onClick={guardar}>Guardar</button><button className="btn" onClick={limpiar}>Limpiar texto</button><button className="btn" onClick={() => setEd(null)}>Cancelar</button></>
           : <><button className="btn" onClick={() => setEd(t)}>Editar</button>
             <button className="btn" onClick={limpiar} title="Une líneas cortadas y quita viñetas sueltas; lo revisas antes de guardar">Limpiar texto</button>
@@ -71,6 +88,19 @@ export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: ()
         {!ed && <button className="btn" onClick={() => setCampo(true)}>{t.grafico ? 'Editar / redibujar esquema' : 'Dibujar esquema'}</button>}
         {campo && <EditorCampograma inicial={t.campograma} referencia={t.campograma ? t.graficoOriginal : t.grafico} onCerrar={() => setCampo(false)}
           onGuardar={async (d, png) => { await guardarTarea({ ...t, campograma: d, grafico: png, graficoOriginal: t.graficoOriginal ?? (t.campograma ? null : t.grafico) }, 'esquema editado'); setCampo(false) }} />}
+        {!ed && (() => {
+          const puestos = temasDe(t)
+          const poner = (temas: string[] | undefined) => guardarTarea({ ...t, temas }, 'contenidos')
+          return <section>
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-suave">Contenidos que trabaja <span className="font-normal normal-case">· {t.temas ? 'puestos por ti' : 'deducidos solos'}</span></h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[...new Set([...TEMAS_BASE, ...puestos])].map(x => <button key={x} className={'chip ' + (puestos.includes(x) ? 'chip-on' : '')} aria-pressed={puestos.includes(x)} onClick={() => poner(puestos.includes(x) ? puestos.filter(y => y !== x) : [...puestos, x])}>{x}</button>)}
+              <form onSubmit={async e => { e.preventDefault(); const v = tema.trim(); if (v && !puestos.includes(v)) await poner([...puestos, v]); setTema('') }}>
+                <input className="rounded-full border border-linea px-2.5 py-0.5 text-xs outline-none" placeholder="+ otro contenido" aria-label="Añadir contenido" value={tema} onChange={e => setTema(e.target.value)} /></form>
+              {t.temas && <button className="text-xs text-suave underline" onClick={() => poner(undefined)}>Volver a deducirlos</button>}
+            </div>
+          </section>
+        })()}
         <div className="flex flex-wrap items-center gap-1.5">
           {act.etiquetas.map(e => <span key={e} className="chip">{e}<button className="ml-1" onClick={() => guardarTarea({ ...t, etiquetas: t.etiquetas.filter(x => x !== e) }, 'etiqueta')} aria-label={'Quitar ' + e}>×</button></span>)}
           <form onSubmit={async e => { e.preventDefault(); const v = tag.trim(); if (v && !t.etiquetas.includes(v)) await guardarTarea({ ...t, etiquetas: [...t.etiquetas, v] }, 'etiqueta'); setTag('') }}>
