@@ -1,6 +1,6 @@
 import { MousePointer2, Square, Trash2 } from 'lucide-react'
 import PaletteIcon from './icons/PaletteIcon.jsx'
-import { MARKER_TYPES, ARROW_TYPES, COLOR_OPTIONS, COLORS } from './diagramModel.js'
+import { MARKER_TYPES, ARROW_TYPES, SWATCHES, COLORS } from './diagramModel.js'
 
 export default function ElementPalette({ tool, setTool, activeColor, setActiveColor, onClearAll }) {
   return (
@@ -31,7 +31,7 @@ export default function ElementPalette({ tool, setTool, activeColor, setActiveCo
 
       <div className="palette-group-label">Color activo (jugadores, texto, zonas)</div>
       <div className="color-swatches">
-        {COLOR_OPTIONS.map((c) => (
+        {SWATCHES.map((c) => (
           <button
             key={c}
             type="button"

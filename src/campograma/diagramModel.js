@@ -21,6 +21,8 @@ export const COLORS = {
 }
 
 export const COLOR_OPTIONS = Object.keys(COLORS)
+// Las que se ofrecen: las seis fichas del club.
+export const SWATCHES = ['rojo', 'naranja', 'azul', 'negro', 'amarillo', 'verde']
 
 // Tipos de marcador (jugadores, material). "team" solo aplica a jugador/portero.
 export const MARKER_TYPES = [
@@ -101,6 +103,7 @@ export function emptyDiagram() {
     teams: '',
     orientation: 'horizontal', // 'horizontal' | 'vertical'
     half: 'completa', // 'completa' | 'izquierda' | 'derecha'
+    pista: 'club', // sin esta marca: dibujado sobre la pista antigua (aPistaClub)
     elements: [],
     arrows: [],
     zones: [],

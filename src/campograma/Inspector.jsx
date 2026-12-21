@@ -1,5 +1,5 @@
 import { RotateCw, RotateCcw, Trash2 } from 'lucide-react'
-import { COLOR_OPTIONS, COLORS, markerMeta, arrowMeta, ARROW_TYPES } from './diagramModel.js'
+import { SWATCHES, COLORS, markerMeta, arrowMeta, ARROW_TYPES } from './diagramModel.js'
 
 export default function Inspector({ diagram, onChange, selection, onSelectionChange }) {
   if (!selection) {
@@ -26,7 +26,7 @@ export default function Inspector({ diagram, onChange, selection, onSelectionCha
       <div className="card inspector">
         <div className="section-title">{meta.label}</div>
         <div className="color-swatches">
-          {COLOR_OPTIONS.map((c) => (
+          {SWATCHES.map((c) => (
             <button
               key={c}
               type="button"
@@ -77,7 +77,7 @@ export default function Inspector({ diagram, onChange, selection, onSelectionCha
       <div className="card inspector">
         <div className="section-title">Zona</div>
         <div className="color-swatches">
-          {COLOR_OPTIONS.map((c) => (
+          {SWATCHES.map((c) => (
             <button
               key={c}
               type="button"
@@ -128,7 +128,7 @@ export default function Inspector({ diagram, onChange, selection, onSelectionCha
           </select>
         </div>
         <div className="color-swatches">
-          {COLOR_OPTIONS.map((c) => (
+          {SWATCHES.map((c) => (
             <button
               key={c}
               type="button"

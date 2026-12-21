@@ -3,13 +3,14 @@ import PitchCanvas from './PitchCanvas.jsx'
 import ElementPalette from './ElementPalette.jsx'
 import Inspector from './Inspector.jsx'
 import { emptyDiagram } from './diagramModel.js'
+import { aPistaClub } from './courtGeometry.js'
 import { svgAPng } from './render'
 import './campo.css'
 import { useEscape } from '../useEscape'
 
 /** Editor modal de esquema táctico. Devuelve el diagrama (JSON editable) y su PNG. */
 export default function EditorCampograma({ inicial, referencia, onGuardar, onCerrar }: { inicial?: any; referencia?: string | null; onGuardar: (d: any, png: string) => void; onCerrar: () => void }) {
-  const [diagram, setDiagram] = useState<any>(inicial ?? emptyDiagram())
+  const [diagram, setDiagram] = useState<any>(() => aPistaClub(inicial) ?? emptyDiagram())
   const [tool, setTool] = useState('select'); const [color, setColor] = useState('rojo'); const [sel, setSel] = useState<any>(null)
   const [msg, setMsg] = useState(''); const wrap = useRef<HTMLDivElement>(null)
   useEscape(() => { if (confirm('¿Cerrar sin guardar el esquema?')) onCerrar() })

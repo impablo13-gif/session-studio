@@ -1,28 +1,16 @@
 // Campograma editable en PowerPoint con el diseño del club: pista, fichas y caja HERRAMIENTAS
 // copiadas de «SESIONES ENTRENAMIENTO/0. MODELO/Campograma.pptx». Cada elemento es un objeto suelto.
-import { getCourtGeometry } from './courtGeometry.js'
+import { aPistaClub, getCourtGeometry, LINEAS } from './courtGeometry.js'
+import { FICHAS, FICHA_DE, URLS as PIEZAS } from './fichas.js'
 import { COLORS } from './diagramModel.js'
 import { aDataUrl } from './render'
 import pista from './club/pista.jpg'
-import naranja from './club/j-naranja.png'
-import rojo from './club/j-rojo.png'
-import azul from './club/j-azul.png'
-import negro from './club/j-negro.png'
-import amarillo from './club/j-amarillo.png'
-import verde from './club/j-verde.png'
-import balon from './club/balon.png'
-import cono from './club/cono.jpg'
-import porteria from './club/porteria.jpg'
 
-const URLS = { pista, naranja, rojo, azul, negro, amarillo, verde, balon, cono, porteria }
+const URLS = { pista, ...PIEZAS }
 type Clave = keyof typeof URLS
 export type Imagenes = Record<Clave, string>
 export const cargarClub = async (): Promise<Imagenes> =>
   Object.fromEntries(await Promise.all(Object.entries(URLS).map(async ([k, u]) => [k, await aDataUrl(u)]))) as Imagenes
-
-/** Ficha: tamaño (pulgadas) y hacia dónde miran los brazos en el PNG original (0 = arriba, horario). */
-const FICHAS = { naranja: [.333, .222, 180], rojo: [.222, .342, 270], azul: [.305, .323, 135], negro: [.222, .333, 90], amarillo: [.222, .342, 270], verde: [.323, .286, 315] } as const
-const FICHA_DE: Record<string, keyof typeof FICHAS> = { rojo: 'rojo', granate: 'naranja', azul: 'azul', blanco: 'amarillo', gris: 'verde', negro: 'negro', naranja: 'naranja', amarillo: 'amarillo', verde: 'verde' }
 
 export const SLIDE = { name: 'CLUB', width: 10, height: 7.5 }
 /** Líneas de banda y fondo de la pista del club, en pulgadas. */
@@ -33,8 +21,7 @@ export function aDiapositiva(d: { orientation: string; half: string }, x: number
   const [vx, vy, vw, vh] = getCourtGeometry(d.orientation, d.half).viewBox.split(' ').map(Number)
   let X = vx + x / 100 * vw, Y = vy + y / 100 * vh
   if (d.orientation === 'vertical') [X, Y] = [400 - Y, X]
-  // Líneas de la pista del editor (court-horizontal.jpg recortada a 400x200): X 3.75–396.25, Y -12–211.25.
-  return [CAMPO.x + (X - 3.75) / 392.5 * CAMPO.w, CAMPO.y + (Y + 12) / 223.25 * CAMPO.h]
+  return [CAMPO.x + (X - LINEAS.x) / LINEAS.w * CAMPO.w, CAMPO.y + (Y - LINEAS.y) / LINEAS.h * CAMPO.h]
 }
 
 const hex = (c: string) => ((COLORS as Record<string, string>)[c] ?? COLORS.negro).slice(1).toUpperCase()
@@ -82,7 +69,7 @@ function herramientas(s: any, im: Imagenes) {
 
 /** Una diapositiva: pista del club con el esquema suelto; si la tarea solo tiene imagen, la imagen; si no, pista vacía. */
 export function diapoClub(p: any, im: Imagenes, t: { titulo: string; diagrama?: any; imagen?: { url: string; w: number; h: number } }) {
-  const s = p.addSlide(), d = t.diagrama
+  const s = p.addSlide(), d = aPistaClub(t.diagrama) as any
   if (!d && t.imagen) {
     const k = Math.min(10 / t.imagen.w, 7.5 / t.imagen.h), w = t.imagen.w * k, h = t.imagen.h * k
     s.addImage({ data: t.imagen.url, x: (10 - w) / 2, y: (7.5 - h) / 2, w, h })
@@ -109,7 +96,7 @@ export function diapoClub(p: any, im: Imagenes, t: { titulo: string; diagrama?: 
     const forma = (shape: string, w: number, h: number, extra: Record<string, unknown>) => s.addShape(shape, { x: cx - w / 2, y: cy - h / 2, w, h, ...extra })
     const texto = (v: string, w: number, color: string, size: number) => s.addText(v, { x: cx - w / 2, y: cy - .15, w, h: .3, align: 'center', margin: 0, fontSize: size, bold: true, color })
     if (e.type === 'jugador' || e.type === 'portero') {
-      const f = FICHA_DE[e.color] ?? 'rojo', [w, h, mira] = FICHAS[f]
+      const f = ((FICHA_DE as Record<string, string>)[e.color] ?? 'rojo') as keyof typeof FICHAS, [w, h, mira] = FICHAS[f]
       pon(f, w, h, giro - mira)
       if (e.label) texto(e.label, .4, f === 'amarillo' ? '000000' : 'FFFFFF', 8)
     } else if (e.type === 'balon') pon('balon', .146, .142)

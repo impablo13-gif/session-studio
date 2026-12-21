@@ -1,14 +1,27 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import PptxGenJS from 'pptxgenjs'
 import { expect, test } from 'vitest'
+import { aPistaClub, getCourtGeometry, LINEAS } from '../src/campograma/courtGeometry.js'
 import { hojaClub } from '../src/campograma/fichaClub'
 import { aDiapositiva, diapoClub, ondular, SLIDE, type Imagenes } from '../src/campograma/pptxClub'
 
-const horiz = { orientation: 'horizontal', half: 'completa' }
+const horiz = { orientation: 'horizontal', half: 'completa', pista: 'club' }
+test('un esquema de la pista antigua cae en el mismo punto del campo', () => {
+  for (const half of ['completa', 'izquierda', 'derecha']) for (const orientation of ['horizontal', 'vertical']) {
+    const d = aPistaClub({ orientation, half, elements: [{ x: 40, y: 60 }], arrows: [], zones: [] }) as any
+    const [vx, vy, vw, vh] = getCourtGeometry(orientation, half).viewBox.split(' ').map(Number)
+    let X = vx + d.elements[0].x / 100 * vw, Y = vy + d.elements[0].y / 100 * vh
+    if (orientation === 'vertical') [X, Y] = [400 - Y, X]
+    const [x0, w0] = half === 'completa' ? [0, 400] : half === 'izquierda' ? [0, 200] : [200, 200]
+    const [aX, aY] = orientation === 'vertical' ? [x0 + w0 - .6 * w0, .4 * 200] : [x0 + .4 * w0, .6 * 200]
+    expect((X - LINEAS.x) / LINEAS.w).toBeCloseTo((aX - 3.75) / 392.5, 5)
+    expect((Y - LINEAS.y) / LINEAS.h).toBeCloseTo((aY + 12) / 223.25, 5)
+  }
+})
 test('el centro del editor cae en el centro de la pista', () => {
   const [x, y] = aDiapositiva(horiz, 50, 50)
   expect(x).toBeCloseTo(5.03, 1); expect(y).toBeCloseTo(3.85, 0)
-  const [vx, vy] = aDiapositiva({ orientation: 'vertical', half: 'completa' }, 50, 50)
+  const [vx, vy] = aDiapositiva({ orientation: 'vertical', half: 'completa', pista: 'club' }, 50, 50)
   expect(vx).toBeCloseTo(x); expect(vy).toBeCloseTo(y)
 })
 test('la conducción ondula sin mover los extremos', () => {
