@@ -1,0 +1,1 @@
+var e=new URL(`hoja-sesion-BTd2beiP.pptx`,import.meta.url).href;export{e as default};

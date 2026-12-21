@@ -1,0 +1,1 @@
+var e=new URL(`hoja-tarea-BYSevBEb.pptx`,import.meta.url).href;export{e as default};
