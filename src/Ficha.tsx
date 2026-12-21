@@ -5,6 +5,7 @@ import { diasDesde, usoPorTarea, temasDe, TEMAS_BASE } from './plan'
 import { avisar } from './toast'
 import { useFocusTrap } from './useFocusTrap'
 import { db, guardarTarea, marcarBorrada, nuevaSesion, nuevaTarea, tareaEnSesion, uid, type Tarea } from './db'
+import { bandaSeccion, nombreSeccion } from './seccion'
 import { useLiveQuery } from 'dexie-react-hooks'
 import EditorCampograma from './campograma/Editor'
 import Leyenda from './Leyenda'
@@ -82,6 +83,7 @@ export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: ()
             <button className="btn ml-auto text-peligro" onClick={eliminar}>Eliminar</button></>}
       </div>
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
+        <div className={'rounded-lg px-3 py-2 text-lg font-bold uppercase tracking-wide ' + bandaSeccion(t.seccion)}>{nombreSeccion(t.seccion)}</div>
         {t.grafico && <ImagenAmpliable src={t.grafico} alt="Esquema de la tarea" className="max-h-80 rounded-lg border border-linea" />}
         {t.grafico && t.campograma && <Leyenda />}
         {!t.grafico && <p className="rounded-lg border border-dashed border-linea p-3 text-sm text-suave">Sin esquema gráfico.</p>}

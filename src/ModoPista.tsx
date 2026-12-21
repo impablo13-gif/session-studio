@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { tareaEnSesion, type Sesion, type Tarea } from './db'
+import { bandaSeccion } from './seccion'
 import { avisoAsistencia, horario, VALORACIONES } from './plan'
 import Alternativas from './Alternativas'
 import { useEscape } from './useEscape'
@@ -32,7 +33,7 @@ export default function ModoPista({ s, onClose, onCambiar }: { s: Sesion; onClos
   const quedan = lista.slice(i + 1).reduce((a, x) => a + (x.t.duracionMin ?? 0), 0)
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-pizarra text-white" role="dialog" aria-modal="true" aria-label="Modo pista">
-      <header className="flex items-center gap-3 p-3 text-sm text-white/70"><span>{bloque}</span><span>Tarea {i + 1} de {lista.length}</span>{tr && <span className="text-balon">{tr.ini}–{tr.fin}</span>}<button className="btn ml-auto !bg-white/10 !text-white" onClick={onClose}>Salir</button></header>
+      <header className="flex items-center gap-3 p-3 text-sm text-white/70"><b className={'rounded-lg px-3 py-1 text-base uppercase tracking-wide ' + bandaSeccion(bloque)}>{bloque}</b><span>Tarea {i + 1} de {lista.length}</span>{tr && <span className="text-balon">{tr.ini}–{tr.fin}</span>}<button className="btn ml-auto !bg-white/10 !text-white" onClick={onClose}>Salir</button></header>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 lg:flex-row">
         <div className="min-w-0 flex-1 space-y-3">
           <h2 className="display text-4xl sm:text-6xl">{t.snapshot.nombre || '(sin nombre)'}</h2>

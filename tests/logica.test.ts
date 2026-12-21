@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buscar, candidatos, sinFiltros, formato } from '../src/search'
 import { alternativas, raiz } from '../src/sinonimos'
-import { nuevaTarea, nuevaSesion, tareaEnSesion, validarCopia } from '../src/db'
+import { nuevaTarea, nuevaSesion, tareaEnSesion, validarCopia, actualizada } from '../src/db'
 import { validar } from '../src/ia/generar'
 import { limpiarTexto } from '../src/limpieza'
 import { diasDesde, horario, jugadoresNecesarios, avisoAsistencia, usoPorTarea } from '../src/plan'
@@ -150,5 +150,19 @@ describe('contenidos a mano', () => {
     const lib = t({ id: 'r', nombre: 'Rondo' }), se = { ...nuevaSesion(), fecha: '2027-01-05' }; se.bloques[0].tareas.push(tareaEnSesion(lib))
     const r = sinTocar([se], '2027-01-10', 21, [{ ...lib, temas: ['Finalización', 'Juego de pívot'] }])
     expect(r.map(x => x.tema)).toContain('Posesión'); expect(r.map(x => x.tema)).not.toContain('Finalización'); expect(r.map(x => x.tema)).not.toContain('Juego de pívot')
+  })
+})
+
+describe('biblioteca corregida', () => {
+  const datos = { nombre: 'Nuevo', seccion: 'CALENTAMIENTO', grafico: './img-tareas/a.png' }
+  const base = { origen: 'importada' as const, nombre: 'Viejo', creada: 1 }
+  it('actualiza lo que no se ha tocado', () => expect(actualizada(nuevaTarea({ ...base, modificada: 1 }), datos)?.nombre).toBe('Nuevo'))
+  it('en lo editado solo repone dibujo y parte que faltaban', () => {
+    const r = actualizada(nuevaTarea({ ...base, modificada: 2 }), datos)!
+    expect([r.nombre, r.grafico, r.seccion]).toEqual(['Viejo', './img-tareas/a.png', 'CALENTAMIENTO'])
+  })
+  it('no pisa un esquema dibujado ni tareas propias', () => {
+    expect(actualizada(nuevaTarea({ ...base, modificada: 2, seccion: 'X', grafico: 'data:x', campograma: {} }), datos)).toBeNull()
+    expect(actualizada(nuevaTarea({ ...base, origen: 'manual', modificada: 1 }), datos)).toBeNull()
   })
 })

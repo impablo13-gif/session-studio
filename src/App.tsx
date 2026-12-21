@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CalendarDays, Library, Settings, Sparkles } from 'lucide-react'
-import { db, importarBiblioteca } from './db'
+import { db, importarBiblioteca, VERSION_BIBLIOTECA } from './db'
 import Biblioteca from './Biblioteca'
 import Ajustes from './Ajustes'
 import Sesiones from './Sesiones'
@@ -16,7 +16,7 @@ export default function App() {
   const [vista, setVista] = useState<(typeof NAV)[number][0]>('sesiones')
   const [abrir, setAbrir] = useState<string | null>(null)
   // Primera ejecución: carga la biblioteca extraída si la base está vacía.
-  useEffect(() => { db.tareas.count().then(n => { if (n === 0) importarBiblioteca().catch(console.error) }); iniciarAutocopia() }, [])
+  useEffect(() => { db.ajustes.get('biblioteca').then(v => { if (v?.valor !== VERSION_BIBLIOTECA) return importarBiblioteca() }).catch(console.error); iniciarAutocopia() }, [])
   const ir = (k: typeof vista) => { if (k === 'sesiones') setAbrir(null); setVista(k) }
   return (
     <div className="flex h-full flex-col md:flex-row">

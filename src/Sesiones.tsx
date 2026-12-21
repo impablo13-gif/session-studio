@@ -15,6 +15,7 @@ import { ArrowLeft, CalendarPlus, Copy, Eye, LayoutTemplate, Library, Send, Shar
 import { norm } from './search'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, nuevaSesion, tareaEnSesion, uid, validarCopia, marcarBorrada, type Bloque, type Sesion, type SesionTarea, type Tarea } from './db'
+import { tinteSeccion } from './seccion'
 import { buscar, sinFiltros } from './search'
 import Leyenda from './Leyenda'
 import { useEscape } from './useEscape'
@@ -193,8 +194,8 @@ function Hoja({ id, onBack }: { id: string; onBack: () => void }) {
           {noSalen > 0 && <p className="rounded-xl border border-balon bg-balon/15 p-3 text-sm font-medium" role="status">{noSalen === 1 ? 'Una tarea no sale con la gente de hoy. Está marcada abajo, con alternativas.' : `${noSalen} tareas no salen con la gente de hoy. Están marcadas abajo, con alternativas.`}</p>}
           {s.bloques.map((b, bi) => (
             <section key={b.uid} data-bloque={b.uid} className={'card ' + (arr?.sobre === 'b:' + b.uid ? 'ring-2 ring-acento' : '')} onDragOver={e => e.preventDefault()} onDrop={e => drop(e, b.uid, b.tareas.length)}>
-              <header className="flex flex-wrap items-center gap-2 border-b border-linea p-3">
-                <input className="min-w-0 flex-1 border-0 bg-transparent text-lg font-semibold uppercase tracking-wide outline-none" value={b.nombre} onChange={e => cambiar(d => (bl(b.uid, d).nombre = e.target.value), false)} aria-label="Nombre del bloque" />
+              <header className={'flex flex-wrap items-center gap-2 rounded-t-2xl border-b border-linea p-3 ' + tinteSeccion(b.nombre)}>
+                <input className="min-w-0 flex-1 border-0 bg-transparent text-2xl font-bold uppercase tracking-wide outline-none" value={b.nombre} onChange={e => cambiar(d => (bl(b.uid, d).nombre = e.target.value), false)} aria-label="Nombre del bloque" />
                 <div className="order-last flex w-full flex-wrap items-center gap-2 sm:order-none sm:w-auto">
                 <span className="text-sm text-suave">{sumaBloque(b)} min{b.duracionMin != null && ` / ${b.duracionMin}`}{hor?.bloques[b.uid] && <b className="ml-2 text-acento">{hor.bloques[b.uid].ini}–{hor.bloques[b.uid].fin}</b>}</span>
                 <label className="text-xs text-suave">pausa <input type="number" min="0" className="input !inline-block !w-14 px-1.5 py-0.5" value={b.pausaMin ?? ''} onChange={e => cambiar(d => (bl(b.uid, d).pausaMin = num(e.target.value)), false)} aria-label="Pausa tras el bloque en minutos (cambios, agua)" /></label>
@@ -295,7 +296,7 @@ function VistaFinal({ s, onBack, onPista }: { s: Sesion; onBack: () => void; onP
         {s.observaciones && <p className="mt-1"><b>Observaciones:</b> {s.observaciones}</p>}
         {s.bloques.map(b => (
           <section key={b.uid} className="mt-3">
-            <h2 className="flex justify-between gap-2 bg-pizarra px-2 py-1 text-sm font-semibold uppercase tracking-wide text-white"><span>{b.nombre}{hor?.bloques[b.uid] && <span className="ml-3 text-balon">{hor.bloques[b.uid].ini}–{hor.bloques[b.uid].fin}</span>}</span><span>{sumaBloque(b)} min</span></h2>
+            <h2 className="flex justify-between gap-2 border-l-8 border-l-balon bg-pizarra px-3 py-2 text-base font-bold uppercase tracking-wide text-white [print-color-adjust:exact]"><span>{b.nombre}{hor?.bloques[b.uid] && <span className="ml-3 text-balon">{hor.bloques[b.uid].ini}–{hor.bloques[b.uid].fin}</span>}</span><span>{sumaBloque(b)} min</span></h2>
             {b.objetivo && <p className="px-1 pt-1"><b>Objetivo:</b> {b.objetivo}</p>}
             {b.tareas.map((t, i) => (
               <div key={t.uid} className="tarea-final grid grid-cols-1 gap-2 border-b border-linea px-1 py-2 sm:grid-cols-[1fr_38mm] sm:gap-3">

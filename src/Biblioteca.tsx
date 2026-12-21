@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, nuevaTarea, type Tarea } from './db'
 import { buscar, formato, nFiltros, sinFiltros, type Filtros } from './search'
 import Ficha from './Ficha'
+import { bandaSeccion, nombreSeccion, numSesion, ordenSeccion, SECCIONES } from './seccion'
 import Revision from './Revision'
 import { diasDesde, ordenValoracion, usoPorTarea } from './plan'
 
@@ -35,7 +36,6 @@ export default function Biblioteca() {
 
   const filtros = (
     <div className="space-y-5">
-      <Grupo titulo="Parte de la sesión" opciones={cuenta(base.map(t => t.seccion || '—'))} sel={f.secciones} onT={v => set({ secciones: toggle(f.secciones, v) })} />
       <Grupo titulo="Formato (por el nombre)" opciones={cuenta(base.map(formato).filter(Boolean)).slice(0, 12)} sel={f.formatos} onT={v => set({ formatos: toggle(f.formatos, v) })} />
       <div className="grid grid-cols-2 gap-2">
         <label className="text-xs font-semibold uppercase tracking-wide text-suave">Material<input className="input mt-1 w-full font-normal normal-case" placeholder="conos, petos…" value={f.material} onChange={e => set({ material: e.target.value })} /></label>
@@ -53,6 +53,15 @@ export default function Biblioteca() {
     </div>)
 
   const titulo = (t: Tarea) => t.nombre || `Sin nombre · ${(t.seccion || 'tarea').toLowerCase()}`
+  // Sin búsqueda: agrupadas por parte de la sesión y, dentro, por sesión (la más reciente primero).
+  const una = f.secciones.length === 1
+  const grupos = f.q ? [{ sec: null as string | null, total: res.length, lista: res.slice(0, 200) }]
+    : [...new Set(res.map(t => t.seccion))].sort((a, b) => ordenSeccion(a) - ordenSeccion(b)).map(sec => {
+      const todasSec = res.filter(t => t.seccion === sec).sort((a, b) => numSesion(b.procedencia) - numSesion(a.procedencia))
+      return { sec, total: todasSec.length, lista: todasSec.slice(0, una ? 300 : 60) }
+    })
+  const origen = (t: Tarea) => numSesion(t.procedencia) ? `Sesión ${numSesion(t.procedencia)}${t.procedencia?.fecha ? ' · ' + t.procedencia.fecha : ''}` : ''
+
   return (
     <div className="flex h-full">
       <aside className="hidden w-72 shrink-0 overflow-y-auto border-r border-linea p-4 lg:block">{filtros}</aside>
@@ -65,14 +74,20 @@ export default function Biblioteca() {
           {pend > 0 && <button className="btn" onClick={() => setRevisando(true)}>Revisar ({pend})</button>}
           <button className="btn btn-p" onClick={crear}>+ Nueva tarea</button>
         </div>
+        <div className="flex flex-wrap gap-1.5 border-b border-linea px-3 py-2" role="group" aria-label="Parte de la sesión">
+          {['', ...SECCIONES.filter(Boolean)].map(sec => { const on = sec ? una && f.secciones[0] === sec : !f.secciones.length; return <button key={sec} aria-pressed={on} onClick={() => set({ secciones: sec ? [sec] : [] })} className={'shrink-0 rounded-lg px-3 py-2 text-sm font-bold uppercase tracking-wide ' + (on ? (sec ? bandaSeccion(sec) : 'bg-pizarra text-white') : 'border border-linea bg-hoja')}>{sec || 'Todas'}</button> })}
+        </div>
         <div className="px-4 py-2 text-xs text-suave">{res.length} de {base.length} tareas{todas.length === 0 && ' · la biblioteca está vacía: impórtala en Ajustes'}</div>
         <div className={'flex-1 overflow-y-auto px-4 pb-6 ' + (vista === 'tarjetas' ? 'grid auto-rows-min gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-1')}>
-          {res.slice(0, 200).map(t => vista === 'tarjetas' ? (
-            <button key={t.id} onClick={() => setAbierta(t.id)} className="overflow-hidden rounded-xl border border-linea bg-hoja text-left shadow-hoja transition hover:border-acento/50">
-              <div className={'flex items-center justify-center bg-papel ' + (t.grafico ? 'h-36' : 'hidden')}>{t.grafico && <img loading="lazy" src={t.grafico} alt="" className="h-full object-contain" />}</div>
+          {grupos.map(g => <Fragment key={g.sec ?? 'busqueda'}>
+          {g.sec !== null && <h3 className={'col-span-full mt-2 flex items-baseline justify-between gap-2 rounded-lg px-3 py-2 text-lg font-bold uppercase tracking-wide ' + bandaSeccion(g.sec)}>{nombreSeccion(g.sec)}<span className="text-sm font-semibold">{g.total} tareas</span></h3>}
+          {g.lista.map(t => vista === 'tarjetas' ? (
+            <button key={t.id} onClick={() => setAbierta(t.id)} className="flex flex-col overflow-hidden rounded-xl border border-linea bg-hoja text-left shadow-hoja transition hover:border-acento/50">
+              <div className={'flex items-center justify-center bg-papel ' + (t.grafico ? 'h-52 shrink-0 py-1' : 'hidden')}>{t.grafico && <img loading="lazy" src={t.grafico} alt="" className="h-full object-contain" />}</div>
+              <div className={'flex items-center justify-between gap-2 px-3 py-1 text-xs font-bold uppercase tracking-wide ' + bandaSeccion(t.seccion)}><span>{nombreSeccion(t.seccion)}</span><span className="font-semibold normal-case">{origen(t)}</span></div>
               <div className="p-3"><div className="line-clamp-2 text-sm font-semibold">{t.favorita && '★ '}{titulo(t)}</div>
                 <div className="mt-1 line-clamp-2 text-xs text-suave">{t.objetivos || t.descripcion}</div>
-                <div className="mt-2 flex flex-wrap gap-1">{usos.get(t.id) && <span className="chip !border-acento/40 !text-acento">usada {usos.get(t.id)!.veces}×</span>}{usos.get(t.id)?.valoracion && <span className={'chip ' + (usos.get(t.id)!.valoracion === 'repetir' ? '!border-ok !text-ok' : usos.get(t.id)!.valoracion === 'cambiar' ? '!text-aviso' : '!text-peligro')}>{usos.get(t.id)!.valoracion}</span>}{t.seccion && <span className="chip">{t.seccion.toLowerCase()}</span>}{t.duracionMin != null && <span className="chip">{t.duracionMin}'</span>}{t.espacio && <span className="chip">{t.espacio}</span>}{t.etiquetas.map(e => <span key={e} className="chip">{e}</span>)}</div></div>
+                <div className="mt-2 flex flex-wrap gap-1">{usos.get(t.id) && <span className="chip !border-acento/40 !text-acento">usada {usos.get(t.id)!.veces}×</span>}{usos.get(t.id)?.valoracion && <span className={'chip ' + (usos.get(t.id)!.valoracion === 'repetir' ? '!border-ok !text-ok' : usos.get(t.id)!.valoracion === 'cambiar' ? '!text-aviso' : '!text-peligro')}>{usos.get(t.id)!.valoracion}</span>}{t.duracionMin != null && <span className="chip">{t.duracionMin}'</span>}{t.espacio && <span className="chip">{t.espacio}</span>}{t.etiquetas.map(e => <span key={e} className="chip">{e}</span>)}</div></div>
             </button>
           ) : (
             <button key={t.id} onClick={() => setAbierta(t.id)} className={'flex w-full items-center gap-3 rounded-lg border border-linea bg-hoja text-left hover:border-tinta/40 ' + (vista === 'lista' ? 'p-2.5' : 'px-2.5 py-1')}>
@@ -80,7 +95,8 @@ export default function Biblioteca() {
               <div className="min-w-0 flex-1"><div className={'text-sm font-medium ' + (vista === 'lista' ? 'line-clamp-2' : 'truncate')}>{t.favorita && '★ '}{titulo(t)}</div>{vista === 'lista' && <div className="truncate text-xs text-suave">{t.objetivos || t.descripcion}</div>}{vista === 'lista' && <div className="text-[11px] text-suave sm:hidden">{t.seccion.toLowerCase()} {t.duracionMin != null && `· ${t.duracionMin}'`}</div>}</div>
               <span className={'shrink-0 text-xs text-suave ' + (vista === 'lista' ? 'hidden sm:inline' : '')}>{t.seccion.toLowerCase()} {t.duracionMin != null && `· ${t.duracionMin}'`}</span>
             </button>))}
-          {res.length > 200 && <p className="col-span-full py-3 text-center text-xs text-suave">Mostrando 200 · afina la búsqueda para ver el resto</p>}
+          {g.total > g.lista.length && <p className="col-span-full py-3 text-center text-xs text-suave">Mostrando {g.lista.length} de {g.total} · {g.sec === null || una ? 'afina la búsqueda para ver el resto' : <button className="font-semibold underline" onClick={() => set({ secciones: [g.sec!] })}>ver más de esta parte</button>}</p>}
+        </Fragment>)}
           {res.length === 0 && todas.length > 0 && <p className="col-span-full py-10 text-center text-sm text-suave">Ninguna tarea coincide. <button className="underline" onClick={() => setF(sinFiltros)}>Limpiar filtros</button></p>}
         </div>
       </section>

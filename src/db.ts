@@ -74,23 +74,46 @@ function partir(desc: string) {
   const observaciones = grab(/^Observaciones?:\s*([\s\S]*?)$/im)
   return { objetivos, observaciones, descripcion: desc.replace(/\n{3,}/g, '\n\n').trim() }
 }
-/** Importa biblioteca.json. Solo AÑADE ids nuevos: nunca pisa ediciones del usuario. */
+/** Subir al regenerar biblioteca.json: los dispositivos que ya la tienen se actualizan al abrir. */
+export const VERSION_BIBLIOTECA = 3
+/** Importa biblioteca.json: añade lo nuevo y corrige lo que el usuario no ha tocado. Nunca pisa ediciones suyas. */
 export async function importarBiblioteca(): Promise<{ nuevas: number; total: number }> {
   const raw: any[] = await (await fetch('./data/biblioteca.json')).json()
-  const have = new Set(await db.tareas.toCollection().primaryKeys())
-  const nuevas = raw.filter(r => !have.has(r.id)).map((r): Tarea => {
-    const p = partir(r.descripcion || '')
-    return nuevaTarea({
-      id: r.id, nombre: r.nombre_original || '', ...p, seccion: r.seccion || '', espacio: r.espacio || '', duracionMin: r.duracion_min ?? null,
-      jugadores: r.jugadores_texto || '', grafico: r.grafico ? './img-tareas/' + r.grafico.replace('img/', '') : null,
-      origen: 'importada', estado: r.estado, camposFaltantes: r.campos_faltantes || [], relaciones: r.relaciones || [],
-      procedencia: { ruta: r.procedencia.ruta, pagina: r.procedencia.pagina, sesionNum: r.procedencia['sesion_nº'], fecha: r.procedencia.fecha, extraida: r.procedencia.extraida },
-    })
-  })
-  // Esquemas retirados de la biblioteca (no eran campogramas): se quitan solo si la tarea sigue con la imagen original.
-  for (const r of raw) if (!r.grafico && have.has(r.id)) { const t = await db.tareas.get(r.id); if (t?.grafico === './img-tareas/' + r.id + '.png') await db.tareas.update(r.id, { grafico: null }) }
-  await db.tareas.bulkAdd(nuevas)
+  const actuales = new Map((await db.tareas.toArray()).map(t => [t.id, t]))
+  const borradas = await leerBorradas()
+  const nuevas: Tarea[] = [], cambiadas: Tarea[] = []
+  for (const r of raw) {
+    const datos = datosImportados(r), t = actuales.get(r.id)
+    if (!t) { if (!borradas[r.id]) nuevas.push(nuevaTarea({ id: r.id, ...datos })); continue }
+    const c = actualizada(t, datos)
+    if (c) cambiadas.push(c)
+  }
+  // Diapositivas que ahora se leen con otro título: se retira la copia vieja sin dibujo y sin tocar.
+  const ids = new Set(raw.map(r => r.id))
+  const viejas = [...actuales.values()].filter(t => !ids.has(t.id) && t.origen === 'importada' && t.modificada === t.creada && !t.grafico && t.procedencia?.ruta.endsWith('.pptx')).map(t => t.id)
+  await db.transaction('rw', db.tareas, async () => { await db.tareas.bulkDelete(viejas); await db.tareas.bulkPut(cambiadas); await db.tareas.bulkAdd(nuevas) })
+  // Las sesiones guardan copia de cada tarea: se completa el dibujo que les faltaba.
+  const dibujo = new Map(raw.filter(r => r.grafico).map(r => [r.id, datosImportados(r).grafico!]))
+  await db.sesiones.toCollection().modify(ses => { for (const b of ses.bloques) for (const x of b.tareas) if (!x.snapshot.grafico && !x.snapshot.campograma && x.tareaId && dibujo.has(x.tareaId)) x.snapshot.grafico = dibujo.get(x.tareaId)! })
+  await db.ajustes.put({ clave: 'biblioteca', valor: VERSION_BIBLIOTECA })
   return { nuevas: nuevas.length, total: raw.length }
+}
+function datosImportados(r: any): Partial<Tarea> {
+  return {
+    nombre: r.nombre_original || '', ...partir(r.descripcion || ''), seccion: r.seccion || '', espacio: r.espacio || '', duracionMin: r.duracion_min ?? null,
+    jugadores: r.jugadores_texto || '', grafico: r.grafico ? './img-tareas/' + r.grafico.replace('img/', '') : null,
+    origen: 'importada', estado: r.estado, camposFaltantes: r.campos_faltantes || [], relaciones: r.relaciones || [],
+    procedencia: { ruta: r.procedencia.ruta, pagina: r.procedencia.pagina, sesionNum: r.procedencia['sesion_nº'], fecha: r.procedencia.fecha, extraida: r.procedencia.extraida },
+  }
+}
+/** Tarea ya guardada con los datos corregidos, o null si no hay que tocarla. */
+export function actualizada(t: Tarea, datos: Partial<Tarea>): Tarea | null {
+  if (t.origen !== 'importada') return null
+  if (t.modificada === t.creada) return { ...t, ...datos }
+  // Editada: solo se repone el dibujo importado y la sección que faltaba.
+  const grafico = !t.campograma && (!t.grafico || t.grafico.startsWith('./img-tareas/')) ? datos.grafico ?? t.grafico : t.grafico
+  const seccion = t.seccion || datos.seccion || ''
+  return grafico === t.grafico && seccion === t.seccion ? null : { ...t, grafico, seccion }
 }
 export async function exportarTodo() {
   return { formato: 'session-studio-copia', version: 1, fecha: new Date().toISOString(), tareas: await db.tareas.toArray(), sesiones: await db.sesiones.toArray(), historial: await db.historial.toArray(), borradas: await leerBorradas() }
