@@ -1,12 +1,13 @@
 // Campograma editable en PowerPoint con el diseño del club: pista, fichas y caja HERRAMIENTAS
 // copiadas de «SESIONES ENTRENAMIENTO/0. MODELO/Campograma.pptx». Cada elemento es un objeto suelto.
-import { aPistaClub, getCourtGeometry, LINEAS } from './courtGeometry.js'
+import { aPistaClub, getCourtGeometry, LINEAS, PISTA_NOIA } from './courtGeometry.js'
 import { FICHAS, FICHA_DE, URLS as PIEZAS } from './fichas.js'
 import { COLORS } from './diagramModel.js'
 import { aDataUrl } from './render'
 import pista from './club/pista.jpg'
+import noia from './assets/court-horizontal.jpg'
 
-const URLS = { pista, ...PIEZAS }
+const URLS = { pista, noia, ...PIEZAS }
 type Clave = keyof typeof URLS
 export type Imagenes = Record<Clave, string>
 export const cargarClub = async (): Promise<Imagenes> =>
@@ -73,6 +74,10 @@ export function diapoClub(p: any, im: Imagenes, t: { titulo: string; diagrama?: 
   if (!d && t.imagen) {
     const k = Math.min(10 / t.imagen.w, 7.5 / t.imagen.h), w = t.imagen.w * k, h = t.imagen.h * k
     s.addImage({ data: t.imagen.url, x: (10 - w) / 2, y: (7.5 - h) / 2, w, h })
+  } else if (d?.fondo === 'noia') {
+    const k = CAMPO.w / LINEAS.w, q = CAMPO.h / LINEAS.h
+    s.background = { color: PISTA_NOIA.borde.slice(1) }
+    s.addImage({ data: im.noia, x: CAMPO.x + (PISTA_NOIA.x - LINEAS.x) * k, y: CAMPO.y + (PISTA_NOIA.y - LINEAS.y) * q, w: PISTA_NOIA.w * k, h: PISTA_NOIA.h * q })
   } else s.background = { data: im.pista }
   s.addNotes(t.titulo)
   herramientas(s, im)

@@ -261,7 +261,7 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
         onDoubleClick={handleBackgroundDoubleClick}
       >
         <rect data-bg="1" x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="transparent" />
-        <CourtMarkings orientation={diagram.orientation} half={diagram.half} />
+        <CourtMarkings orientation={diagram.orientation} fondo={diagram.fondo} />
 
         {/* zonas */}
         {diagram.zones.map((z) => {

@@ -29,6 +29,11 @@ export function getCourtGeometry(orientation, half) {
   }
 }
 
+/** La otra pista (assets/court-horizontal.jpg, 1600x922; líneas 15–1585 × 13–907), colocada para que sus líneas
+ *  caigan donde las del club: cambiar de pista no mueve las piezas. */
+const ancho = (LINEAS.w * 1600) / 1570, alto = (LINEAS.h * 922) / 894
+export const PISTA_NOIA = { x: LINEAS.x - (15 / 1600) * ancho, y: LINEAS.y - (13 / 922) * alto, w: ancho, h: alto, borde: '#2f2b29' }
+
 /** El reconocimiento de fotos a veces marca dos veces la misma ficha: quita las del mismo color casi encima. */
 const sinDobles = (els, vertical) => els.filter((e, i) => e.type !== 'jugador' || !els.slice(0, i).some((o) =>
   o.type === 'jugador' && o.color === e.color && Math.hypot((e.x - o.x) * (vertical ? 2 : 4), (e.y - o.y) * (vertical ? 4 : 2)) < 6))

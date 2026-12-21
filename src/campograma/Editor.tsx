@@ -26,6 +26,7 @@ export default function EditorCampograma({ inicial, referencia, onGuardar, onCer
       <header className="flex flex-wrap items-center gap-2 border-b border-linea bg-hoja px-4 py-2">
         <b className="mr-2">Esquema táctico</b>
         <label className="text-sm">Orientación <select className="input !inline-block !w-auto py-1" value={diagram.orientation} onChange={e => cambiar({ orientation: e.target.value })}><option value="horizontal">horizontal</option><option value="vertical">vertical</option></select></label>
+        <label className="text-sm">Pista <select className="input !inline-block !w-auto py-1" value={diagram.fondo ?? 'club'} onChange={e => cambiar({ fondo: e.target.value })}><option value="club">madera clara (club)</option><option value="noia">con escudo</option></select></label>
         <label className="text-sm">Espacio <select className="input !inline-block !w-auto py-1" value={diagram.half} onChange={e => cambiar({ half: e.target.value })}><option value="completa">pista completa</option><option value="izquierda">medio campo izq.</option><option value="derecha">medio campo der.</option></select></label>
         <span className="text-xs text-suave" role="status">{msg}</span>
         <div className="ml-auto flex gap-2"><button className="btn" onClick={onCerrar}>Cancelar</button><button className="btn btn-p" onClick={guardar}>Guardar esquema</button></div>

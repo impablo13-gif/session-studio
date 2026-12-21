@@ -31,7 +31,7 @@ test('la conducción ondula sin mover los extremos', () => {
 })
 test('genera el PowerPoint con fichas, trazos y herramientas', async () => {
   const f = (n: string) => `data:image/${n.endsWith('jpg') ? 'jpeg' : 'png'};base64,` + readFileSync('src/campograma/club/' + n).toString('base64')
-  const im = Object.fromEntries(['pista.jpg', 'j-naranja.png', 'j-rojo.png', 'j-azul.png', 'j-negro.png', 'j-amarillo.png', 'j-verde.png', 'balon.png', 'cono.jpg', 'porteria.jpg'].map(n => [n.replace(/^j-|\..*/g, ''), f(n)])) as Imagenes
+  const im = Object.fromEntries(['pista.jpg', '../assets/court-horizontal.jpg', 'j-naranja.png', 'j-rojo.png', 'j-azul.png', 'j-negro.png', 'j-amarillo.png', 'j-verde.png', 'balon.png', 'cono.jpg', 'porteria.jpg'].map(n => [n.startsWith('..') ? 'noia' : n.replace(/^j-|\..*/g, ''), f(n)])) as Imagenes
   const p = new PptxGenJS(); p.defineLayout(SLIDE); p.layout = SLIDE.name
   const colores = ['rojo', 'granate', 'azul', 'blanco', 'gris', 'negro']
   diapoClub(p, im, { titulo: 'Prueba', diagrama: { ...horiz,
@@ -39,6 +39,7 @@ test('genera el PowerPoint con fichas, trazos y herramientas', async () => {
     arrows: ['movimiento', 'pase', 'conduccion', 'tiro'].map((kind, i) => ({ kind, color: 'negro', points: [{ x: 20 + i * 18, y: 45 }, { x: 30 + i * 18, y: 65 }] })),
     zones: [{ x: 40, y: 5, w: 20, h: 15, color: 'rojo', label: 'Zona' }] } })
   diapoClub(p, im, { titulo: 'Pista vacía' })
+  diapoClub(p, im, { titulo: 'Pista con escudo', diagrama: { ...horiz, fondo: 'noia', elements: [], arrows: [], zones: [] } })
   const buf = await p.write({ outputType: 'nodebuffer' }) as Buffer
   if (process.env.MUESTRA) writeFileSync(process.env.MUESTRA, buf)
   expect(buf.length).toBeGreaterThan(100_000)
