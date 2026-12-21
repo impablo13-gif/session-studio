@@ -35,12 +35,15 @@ export async function listarModelos(key: string): Promise<string[]> {
   return (d.models ?? []).filter((m: any) => (m.supportedGenerationMethods ?? []).includes('generateContent') && /gemini/i.test(m.name) && !/embed|tts|image|live|audio|robotics|computer/i.test(m.name))
     .map((m: any) => (m.name as string).replace('models/', '')).sort()
 }
-export async function generarJSON(system: string, user: string, temperatura = 0.8): Promise<any> {
+export interface Imagen { mime: string; data: string }
+/** Partes del mensaje de usuario: texto y, si la hay, la foto (base64 sin prefijo). */
+export const partesUsuario = (user: string, img?: Imagen) => [{ text: user }, ...(img ? [{ inlineData: { mimeType: img.mime, data: img.data } }] : [])]
+export async function generarJSON(system: string, user: string, temperatura = 0.8, img?: Imagen): Promise<any> {
   const key = getKey(), modelo = getModelo()
   if (!key) throw new IAError('Falta la clave de Gemini: configúrala en Ajustes.', 'config')
   if (!modelo) throw new IAError('Elige un modelo en Ajustes → Inteligencia artificial.', 'config')
   const d = await http(`/models/${encodeURIComponent(modelo)}:generateContent`, key, { method: 'POST', body: JSON.stringify({
-    systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
+    systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: partesUsuario(user, img) }],
     generationConfig: { responseMimeType: 'application/json', temperature: temperatura } }) })
   const c = d.candidates?.[0]
   if (!c?.content?.parts?.length) throw new IAError(d.promptFeedback?.blockReason ? 'Gemini bloqueó la petición: ' + d.promptFeedback.blockReason : 'Gemini no devolvió contenido.', 'respuesta')

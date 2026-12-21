@@ -1,4 +1,4 @@
-import { generarJSON, IAError } from './gemini'
+import { generarJSON, IAError, type Imagen } from './gemini'
 import { SISTEMA_ESQUEMA, SISTEMA_TAREA } from './prompts'
 import { sanitizeDiagramResult } from '../campograma/diagramModel.js'
 import { buscar, sinFiltros } from '../search'
@@ -34,14 +34,14 @@ const pedido = (texto: string, p: Parametros) => [texto && `PETICIÓN: ${texto}`
 export function ejemplos(todas: Tarea[], q: string) {
   return buscar(todas.filter(t => t.descripcion.length > 80), { ...sinFiltros, q: q.split(/\s+/).slice(0, 8).join(' ') }).slice(0, 3)
 }
-export async function generarTarea(texto: string, p: Parametros, todas: Tarea[], refinar?: { instruccion: string; actual: Borrador }): Promise<Borrador> {
+export async function generarTarea(texto: string, p: Parametros, todas: Tarea[], refinar?: { instruccion: string; actual: Borrador }, foto?: Imagen): Promise<Borrador> {
   const ex = ejemplos(todas, texto + ' ' + (p.objetivo ?? ''))
   const refs = ex.length ? '\n\nTAREAS DE EJEMPLO DE LA BIBLIOTECA DEL CLUB (referencia de estilo y vocabulario):\n' + ex.map(t => `[id: ${t.id}] ${t.nombre}\n${t.descripcion.slice(0, 700)}\nObjetivos: ${t.objetivos}`).join('\n---\n') : ''
-  let user = pedido(texto, p) + refs
+  let user = (foto ? 'FOTO ADJUNTA: es una pizarra o folio con la tarea. Transcribe y estructura lo que se lee (dibujo, jugadores, reglas, tiempos). Lo que no se vea con claridad, no lo inventes: anótalo en "supuestos".\n' : '') + pedido(texto, p) + refs
   if (refinar) user = `TAREA ACTUAL (JSON resumido): ${JSON.stringify(refinar.actual.tarea).slice(0, 6000)}\n\nCAMBIO PEDIDO POR EL ENTRENADOR: ${refinar.instruccion}\nDevuelve la tarea COMPLETA modificada con el mismo formato.` + refs
-  let r = await generarJSON(SISTEMA_TAREA, user)
+  let r = await generarJSON(SISTEMA_TAREA, user, 0.8, foto)
   let errs = validar(r)
-  if (errs.length) { r = await generarJSON(SISTEMA_TAREA, user + `\n\nTu respuesta anterior tenía estos problemas: ${errs.join('; ')}. Corrígelos y devuelve el JSON completo.`, 0.4); errs = validar(r) }
+  if (errs.length) { r = await generarJSON(SISTEMA_TAREA, user + `\n\nTu respuesta anterior tenía estos problemas: ${errs.join('; ')}. Corrígelos y devuelve el JSON completo.`, 0.4, foto); errs = validar(r) }
   if (errs.length) throw new IAError('La IA no devolvió una tarea completa tras reintentar: ' + errs.join('; '), 'respuesta')
   return aTarea(r, todas)
 }

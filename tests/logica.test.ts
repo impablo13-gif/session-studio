@@ -5,6 +5,7 @@ import { nuevaTarea, nuevaSesion, tareaEnSesion, validarCopia } from '../src/db'
 import { validar } from '../src/ia/generar'
 import { limpiarTexto } from '../src/limpieza'
 import { diasDesde, horario, jugadoresNecesarios, avisoAsistencia, usoPorTarea } from '../src/plan'
+import { partesUsuario } from '../src/ia/gemini'
 import { comprobar, validarDecisiones, validarPlan } from '../src/ia/sesion'
 
 const t = (o: any) => nuevaTarea({ descripcion: 'x'.repeat(60), ...o })
@@ -83,4 +84,11 @@ describe('filtros material y jugadores', () => {
   const ts = [t({ id: 'm1', nombre: '4 vs 4 con porterías', material: 'Conos y petos' }), t({ id: 'm2', nombre: '5 vs 5 amplio', material: 'Balones' }), t({ id: 'm3', nombre: 'Rondo libre', material: 'balones' })]
   it('filtra por material sin acentos ni mayúsculas', () => expect(buscar(ts, { ...sinFiltros, material: 'PETOS' }).map(x => x.id)).toEqual(['m1']))
   it('filtra por jugadores disponibles y conserva las sin dato', () => expect(buscar(ts, { ...sinFiltros, jugMax: 8 }).map(x => x.id).sort()).toEqual(['m1', 'm3']))
+})
+
+describe('foto en la petición a Gemini', () => {
+  it('sin foto solo texto; con foto añade inlineData', () => {
+    expect(partesUsuario('hola')).toEqual([{ text: 'hola' }])
+    expect(partesUsuario('hola', { mime: 'image/jpeg', data: 'QUJD' })[1]).toEqual({ inlineData: { mimeType: 'image/jpeg', data: 'QUJD' } })
+  })
 })

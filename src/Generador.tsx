@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, nuevaTarea, tareaEnSesion, type Tarea } from './db'
 import { generarEsquema, generarTarea, type Borrador, type Parametros } from './ia/generar'
-import { getKey, getModelo } from './ia/gemini'
+import { getKey, getModelo, type Imagen } from './ia/gemini'
 import { buscar, sinFiltros } from './search'
 import EditorCampograma from './campograma/Editor'
 import PitchCanvas from './campograma/PitchCanvas.jsx'
@@ -19,6 +19,7 @@ export default function Generador({ onGuardada }: { onGuardada?: (id: string) =>
   const [cargando, setCargando] = useState(''); const [error, setError] = useState(''); const [campo, setCampo] = useState(false); const [aviso, setAviso] = useState('')
   const sesiones = useLiveQuery(() => db.sesiones.orderBy('modificada').reverse().toArray(), []) ?? []
   const [base, setBase] = useState(''); const [sesId, setSesId] = useState(''); const [bloqueId, setBloqueId] = useState('')
+  const [foto, setFoto] = useState<Imagen | null>(null)
   const ultima = useRef({ texto: '', par: {} as Parametros })
   const listo = !!getKey() && !!getModelo()
   const ras = useRef<HTMLDivElement>(null)
@@ -28,8 +29,16 @@ export default function Generador({ onGuardada }: { onGuardada?: (id: string) =>
     setCargando(etiqueta); setError(''); setAviso('')
     try { const r = await fn(); setB(r); setPng(null); await rasterizar(r.campograma) } catch (e: any) { setError(e.message) } finally { setCargando('') }
   }
-  const generar = () => { ultima.current = { texto, par }; lanzar(() => generarTarea(texto, par, todas), 'Generando tarea…') }
-  const refinar = () => { if (!b || !ajuste.trim()) return; const i = ajuste; setAjuste(''); lanzar(() => generarTarea(ultima.current.texto, ultima.current.par, todas, { instruccion: i, actual: b }), 'Aplicando el cambio…') }
+  /** Reduce la foto a 1600 px y JPEG: menos datos enviados y más rápido. */
+  const elegirFoto = async (f?: File) => {
+    if (!f) return setFoto(null)
+    const bmp = await createImageBitmap(f); const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
+    setFoto({ mime: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] })
+  }
+  const generar = () => { ultima.current = { texto, par }; lanzar(() => generarTarea(texto, par, todas, undefined, foto ?? undefined), 'Generando tarea…') }
+  const refinar = () => { if (!b || !ajuste.trim()) return; const i = ajuste; setAjuste(''); lanzar(() => generarTarea(ultima.current.texto, ultima.current.par, todas, { instruccion: i, actual: b }, foto ?? undefined), 'Aplicando el cambio…') }
   const soloEsquema = async () => { if (!b) return; setCargando('Redibujando el esquema…'); setError('')
     try { const d = await generarEsquema(b.tarea); setB({ ...b, campograma: d }); await rasterizar(d) } catch (e: any) { setError(e.message) } finally { setCargando('') } }
   const edit = (k: keyof Tarea, v: any) => b && setB({ ...b, tarea: { ...b.tarea, [k]: v } })
@@ -47,10 +56,12 @@ export default function Generador({ onGuardada }: { onGuardada?: (id: string) =>
       <div className="space-y-3">
         <h1 className="text-xl font-semibold">Generador de tareas</h1>
         {!listo && <p className="rounded-lg border border-aviso/40 bg-papel p-3 text-sm">Falta configurar Gemini (clave y modelo) en <b>Ajustes</b>.</p>}
+        <label className="block text-sm">Foto de la pizarra o del folio (opcional)<input type="file" accept="image/*" className="input mt-1 w-full" onChange={e => elegirFoto(e.target.files?.[0])} /></label>
+        {foto && <p className="text-xs text-suave">La foto se enviará a Google (Gemini) junto con el texto. No incluyas nombres de jugadores ni menores identificables.</p>}
         <label className="block text-sm">Describe la tarea con tus palabras<textarea className="input mt-1" rows={5} placeholder="Ej.: un 4 vs 3 para trabajar la salida de presión con el pívot de apoyo, intensidad alta, 12 minutos" value={texto} onChange={e => setTexto(e.target.value)} /></label>
         <details className="rounded-lg border border-linea bg-hoja p-3"><summary className="cursor-pointer text-sm font-medium">Parámetros (opcionales)</summary>
           <div className="mt-2 grid grid-cols-2 gap-2">{PARAMS.map(([k, l, ph]) => <label key={k} className={'text-xs text-suave ' + (k === 'restricciones' || k === 'objetivo' ? 'col-span-2' : '')}>{l}<input className="input mt-0.5" placeholder={ph} value={par[k] ?? ''} onChange={e => setPar({ ...par, [k]: e.target.value })} /></label>)}</div></details>
-        <button className="btn btn-p w-full" disabled={!listo || !!cargando || (!texto.trim() && !par.objetivo)} onClick={generar}>{b ? 'Regenerar desde cero' : 'Generar tarea'}</button>
+        <button className="btn btn-p w-full" disabled={!listo || !!cargando || (!texto.trim() && !par.objetivo && !foto)} onClick={generar}>{b ? 'Regenerar desde cero' : 'Generar tarea'}</button>
         {b && <div className="space-y-1"><label className="text-sm">Pídele un cambio<textarea className="input mt-1" rows={2} placeholder="Ej.: hazla más difícil, añade un segundo balón…" value={ajuste} onChange={e => setAjuste(e.target.value)} /></label><button className="btn w-full" disabled={!!cargando || !ajuste.trim()} onClick={refinar}>Aplicar cambio</button></div>}
         <p className="text-xs text-suave">La IA propone; el criterio es tuyo. Todo lo generado queda marcado como «pendiente de revisión».</p>
       </div>
