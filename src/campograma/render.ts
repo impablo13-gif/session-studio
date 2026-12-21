@@ -1,6 +1,6 @@
 // Convierte el <svg> del campograma en PNG (data URL). Inserta el fondo de pista como data URL
 // porque un SVG renderizado como imagen no puede cargar recursos externos.
-async function aDataUrl(href: string) {
+export async function aDataUrl(href: string) {
   const b = await (await fetch(href)).blob()
   return await new Promise<string>(res => { const r = new FileReader(); r.onload = () => res(r.result as string); r.readAsDataURL(b) })
 }

@@ -33,7 +33,7 @@ export default function EditorCampograma({ inicial, referencia, onGuardar, onCer
         {referencia && <details className="mb-2 text-xs text-suave"><summary className="cursor-pointer">Ver esquema original importado (referencia)</summary><img src={referencia} alt="Esquema original" className="mt-1 max-h-64 rounded border border-linea" /></details>}
         <div className="editor-layout">
           <ElementPalette tool={tool} setTool={setTool} activeColor={color} setActiveColor={setColor} onClearAll={vaciar} />
-          <div ref={wrap}><PitchCanvas diagram={diagram} onChange={cambiar} tool={tool} setTool={setTool} activeColor={color} selection={sel} onSelectionChange={setSel} /></div>
+          <div ref={wrap} style={diagram.orientation === 'vertical' && diagram.half === 'completa' ? { width: '100%', maxWidth: 'calc((100vh - 150px) / 2)', justifySelf: 'center' } : undefined}><PitchCanvas diagram={diagram} onChange={cambiar} tool={tool} setTool={setTool} activeColor={color} selection={sel} onSelectionChange={setSel} /></div>
           <Inspector diagram={diagram} onChange={cambiar} selection={sel} onSelectionChange={setSel} />
         </div>
       </div>

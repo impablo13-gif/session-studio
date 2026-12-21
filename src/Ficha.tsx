@@ -4,7 +4,7 @@ import { limpiarTexto, CAMPOS_TEXTO } from './limpieza'
 import { diasDesde, usoPorTarea, temasDe, TEMAS_BASE } from './plan'
 import { avisar } from './toast'
 import { useFocusTrap } from './useFocusTrap'
-import { db, guardarTarea, marcarBorrada, nuevaSesion, nuevaTarea, tareaEnSesion, uid, type Tarea } from './db'
+import { anadirASesion, db, guardarTarea, marcarBorrada, nuevaTarea, uid, type Tarea } from './db'
 import { bandaSeccion, nombreSeccion } from './seccion'
 import { useLiveQuery } from 'dexie-react-hooks'
 import EditorCampograma from './campograma/Editor'
@@ -41,17 +41,7 @@ export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: ()
   const hoy = new Date().toISOString().slice(0, 10)
   // Próximas primero (la más cercana arriba); después las pasadas recientes.
   const destinos = sesiones.filter(s => !s.plantilla).sort((a, b) => (+(a.fecha < hoy) - +(b.fecha < hoy)) || (a.fecha < hoy ? b.fecha.localeCompare(a.fecha) : a.fecha.localeCompare(b.fecha))).slice(0, 8)
-  const aSesion = async (sid: string) => {
-    const previa = sid === 'nueva' ? undefined : await db.sesiones.get(sid)
-    const s = previa ? structuredClone(previa) : nuevaSesion()
-    // La sección de la tarea decide el bloque; si no encaja ninguno, la parte principal (o el primero).
-    const busca = (n: string) => s.bloques.find(b => b.nombre.toLowerCase() === n.toLowerCase())
-    let b = busca(t.seccion) ?? busca('parte principal') ?? s.bloques[0]
-    if (!b) { b = { uid: uid(), nombre: 'Parte principal', objetivo: '', duracionMin: null, observaciones: '', tareas: [] }; s.bloques.push(b) }
-    b.tareas.push(tareaEnSesion(t)); s.modificada = Date.now()
-    await db.sesiones.put(s)
-    avisar(`Añadida a «${s.nombre || 'sin nombre'}» (${b.nombre})`, () => previa ? db.sesiones.put(previa) : db.sesiones.delete(s.id))
-  }
+  const aSesion = async (sid: string) => { const r = await anadirASesion(t, sid); avisar(r.mensaje, r.deshacer) }
   const limpiar = () => { const n = { ...act } as any; for (const k of CAMPOS_TEXTO) if (typeof n[k] === 'string') n[k] = limpiarTexto(n[k]); setEd(n) }
   const vacio = <span className="text-suave/70 italic">pendiente</span>
   return (
@@ -88,8 +78,8 @@ export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: ()
         {t.grafico && t.campograma && <Leyenda />}
         {!t.grafico && <p className="rounded-lg border border-dashed border-linea p-3 text-sm text-suave">Sin esquema gráfico.</p>}
         {!ed && <button className="btn" onClick={() => setCampo(true)}>{t.grafico ? 'Editar / redibujar esquema' : 'Dibujar esquema'}</button>}
-        {campo && <EditorCampograma inicial={t.campograma} referencia={t.campograma ? t.graficoOriginal : t.grafico} onCerrar={() => setCampo(false)}
-          onGuardar={async (d, png) => { await guardarTarea({ ...t, campograma: d, grafico: png, graficoOriginal: t.graficoOriginal ?? (t.campograma ? null : t.grafico) }, 'esquema editado'); setCampo(false) }} />}
+        {campo && <EditorCampograma inicial={t.campograma} referencia={t.campograma && !t.campograma.detectado ? t.graficoOriginal : t.graficoOriginal ?? t.grafico} onCerrar={() => setCampo(false)}
+          onGuardar={async (d, png) => { await guardarTarea({ ...t, campograma: { ...d, detectado: undefined }, grafico: png, graficoOriginal: t.graficoOriginal ?? (t.campograma && !t.campograma.detectado ? null : t.grafico) }, 'esquema editado'); setCampo(false) }} />}
         {!ed && (() => {
           const puestos = temasDe(t)
           const poner = (temas: string[] | undefined) => guardarTarea({ ...t, temas }, 'contenidos')

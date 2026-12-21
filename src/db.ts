@@ -75,7 +75,7 @@ function partir(desc: string) {
   return { objetivos, observaciones, descripcion: desc.replace(/\n{3,}/g, '\n\n').trim() }
 }
 /** Subir al regenerar biblioteca.json: los dispositivos que ya la tienen se actualizan al abrir. */
-export const VERSION_BIBLIOTECA = 3
+export const VERSION_BIBLIOTECA = 5
 /** Importa biblioteca.json: añade lo nuevo y corrige lo que el usuario no ha tocado. Nunca pisa ediciones suyas. */
 export async function importarBiblioteca(): Promise<{ nuevas: number; total: number }> {
   const raw: any[] = await (await fetch('./data/biblioteca.json')).json()
@@ -95,6 +95,8 @@ export async function importarBiblioteca(): Promise<{ nuevas: number; total: num
   // Las sesiones guardan copia de cada tarea: se completa el dibujo que les faltaba.
   const dibujo = new Map(raw.filter(r => r.grafico).map(r => [r.id, datosImportados(r).grafico!]))
   await db.sesiones.toCollection().modify(ses => { for (const b of ses.bloques) for (const x of b.tareas) if (!x.snapshot.grafico && !x.snapshot.campograma && x.tareaId && dibujo.has(x.tareaId)) x.snapshot.grafico = dibujo.get(x.tareaId)! })
+  const piezas = new Map(raw.filter(r => r.campograma).map(r => [r.id, r.campograma]))
+  await db.sesiones.toCollection().modify(ses => { for (const b of ses.bloques) for (const x of b.tareas) if (!x.snapshot.campograma && x.tareaId && piezas.has(x.tareaId) && x.snapshot.grafico?.startsWith('./img-tareas/')) x.snapshot.campograma = piezas.get(x.tareaId) })
   await db.ajustes.put({ clave: 'biblioteca', valor: VERSION_BIBLIOTECA })
   return { nuevas: nuevas.length, total: raw.length }
 }
@@ -102,6 +104,7 @@ function datosImportados(r: any): Partial<Tarea> {
   return {
     nombre: r.nombre_original || '', ...partir(r.descripcion || ''), seccion: r.seccion || '', espacio: r.espacio || '', duracionMin: r.duracion_min ?? null,
     jugadores: r.jugadores_texto || '', grafico: r.grafico ? './img-tareas/' + r.grafico.replace('img/', '') : null,
+    ...(r.campograma ? { campograma: r.campograma } : {}),
     origen: 'importada', estado: r.estado, camposFaltantes: r.campos_faltantes || [], relaciones: r.relaciones || [],
     procedencia: { ruta: r.procedencia.ruta, pagina: r.procedencia.pagina, sesionNum: r.procedencia['sesion_nº'], fecha: r.procedencia.fecha, extraida: r.procedencia.extraida },
   }
@@ -113,7 +116,9 @@ export function actualizada(t: Tarea, datos: Partial<Tarea>): Tarea | null {
   // Editada: solo se repone el dibujo importado y la sección que faltaba.
   const grafico = !t.campograma && (!t.grafico || t.grafico.startsWith('./img-tareas/')) ? datos.grafico ?? t.grafico : t.grafico
   const seccion = t.seccion || datos.seccion || ''
-  return grafico === t.grafico && seccion === t.seccion ? null : { ...t, grafico, seccion }
+  // Las piezas solo se añaden si sigue con el dibujo importado.
+  const campograma = !t.campograma && grafico?.startsWith('./img-tareas/') ? datos.campograma : t.campograma
+  return grafico === t.grafico && seccion === t.seccion && campograma === t.campograma ? null : { ...t, grafico, seccion, ...(campograma ? { campograma } : {}) }
 }
 export async function exportarTodo() {
   return { formato: 'session-studio-copia', version: 1, fecha: new Date().toISOString(), tareas: await db.tareas.toArray(), sesiones: await db.sesiones.toArray(), historial: await db.historial.toArray(), borradas: await leerBorradas() }
@@ -140,4 +145,16 @@ export function validarCopia(d: any): { tareas: Tarea[]; sesiones: Sesion[]; his
   const historial = (Array.isArray(d.historial) ? d.historial : []).filter((h: any) => typeof h?.tareaId === 'string' && h?.snapshot?.id).map(({ id: _omit, ...h }: any) => h)
   const borradas = Object.fromEntries(Object.entries(d.borradas && typeof d.borradas === 'object' ? d.borradas : {}).filter(([, v]) => Number.isFinite(v))) as Record<string, number>
   return { tareas, sesiones, historial, borradas, descartadas }
+}
+
+/** Añade la tarea a una sesión ('nueva' crea una). La sección decide el bloque; si no encaja, parte principal o el primero. */
+export async function anadirASesion(t: Tarea, sid: string) {
+  const previa = sid === 'nueva' ? undefined : await db.sesiones.get(sid)
+  const s = previa ? structuredClone(previa) : nuevaSesion()
+  const busca = (n: string) => s.bloques.find(b => b.nombre.toLowerCase() === n.toLowerCase())
+  let b = busca(t.seccion) ?? busca('parte principal') ?? s.bloques[0]
+  if (!b) { b = { uid: uid(), nombre: 'Parte principal', objetivo: '', duracionMin: null, observaciones: '', tareas: [] }; s.bloques.push(b) }
+  b.tareas.push(tareaEnSesion(t)); s.modificada = Date.now()
+  await db.sesiones.put(s)
+  return { mensaje: `Añadida a «${s.nombre || 'sin nombre'}» (${b.nombre})`, deshacer: () => (previa ? db.sesiones.put(previa) : db.sesiones.delete(s.id)) }
 }

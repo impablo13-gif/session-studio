@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, Library, Settings, Sparkles } from 'lucide-react'
+import { CalendarDays, Library, PencilRuler, Settings, Sparkles } from 'lucide-react'
 import { db, importarBiblioteca, VERSION_BIBLIOTECA } from './db'
 import Biblioteca from './Biblioteca'
 import Ajustes from './Ajustes'
+import Campograma from './Campograma'
 import Sesiones from './Sesiones'
 import Generadores from './Generadores'
 import Avisos from './Avisos'
 import { iniciarAutocopia } from './autocopia'
 
-const NAV = [['sesiones', 'Sesiones', CalendarDays], ['tareas', 'Tareas', Library], ['generador', 'Generadores', Sparkles], ['ajustes', 'Ajustes', Settings]] as const
+const NAV = [['sesiones', 'Sesiones', CalendarDays], ['tareas', 'Tareas', Library], ['campograma', 'Campograma', PencilRuler], ['generador', 'Generadores', Sparkles], ['ajustes', 'Ajustes', Settings]] as const
 /** Pista de futsal esquemática: es la marca de la app. */
 const Marca = () => <svg viewBox="0 0 40 30" className="h-6 w-8" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="2" y="2" width="36" height="26" rx="2" /><path d="M20 2v26" /><circle cx="20" cy="15" r="5" /><circle cx="20" cy="15" r="1.6" fill="#f5a700" stroke="none" /></svg>
 
@@ -26,7 +27,7 @@ export default function App() {
           <button key={k} onClick={() => ir(k)} aria-current={vista === k ? 'page' : undefined} className={'flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition ' + (vista === k ? 'bg-white/12 text-white' : 'text-white/65 hover:bg-white/8 hover:text-white')}><I size={18} aria-hidden className={vista === k ? 'text-balon' : ''} />{l}</button>)}</nav>
         <p className="mt-auto px-5 pb-4 text-xs text-white/40">Datos solo en este navegador</p>
       </aside>
-      <main className="min-h-0 flex-1 overflow-hidden">{vista === 'sesiones' ? <Sesiones key={abrir ?? 'lista'} abrirId={abrir} /> : vista === 'tareas' ? <Biblioteca /> : vista === 'generador' ? <Generadores onAbrirSesion={id => { setAbrir(id); setVista('sesiones') }} /> : <Ajustes />}</main>
+      <main className="min-h-0 flex-1 overflow-hidden">{vista === 'sesiones' ? <Sesiones key={abrir ?? 'lista'} abrirId={abrir} /> : vista === 'tareas' ? <Biblioteca /> : vista === 'campograma' ? <Campograma /> : vista === 'generador' ? <Generadores onAbrirSesion={id => { setAbrir(id); setVista('sesiones') }} /> : <Ajustes />}</main>
       <nav className="no-print flex shrink-0 border-t border-white/10 bg-pizarra pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Secciones">{NAV.map(([k, l, I]) =>
         <button key={k} onClick={() => ir(k)} aria-current={vista === k ? 'page' : undefined} className={'flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ' + (vista === k ? 'text-balon' : 'text-white/65')}><I size={20} aria-hidden />{l}</button>)}</nav>
       <Avisos />

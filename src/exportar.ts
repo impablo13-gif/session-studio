@@ -2,10 +2,10 @@
 import type { Sesion, Tarea } from './db'
 import { horario } from './plan'
 
-export interface Item { hora?: string; nota?: string; n: number; nombre: string; min: number | null; espacio: string; texto: string; objetivos: string; adaptacion: string; img: string | null }
+export interface Item { hora?: string; nota?: string; n: number; nombre: string; min: number | null; espacio: string; texto: string; objetivos: string; adaptacion: string; img: string | null; campo?: any }
 export interface DBloque { hora?: string; nombre: string; min: number; objetivo: string; obs: string; tareas: Item[] }
-export interface Doc { titulo: string; meta: [string, string][]; parrafos: [string, string][]; bloques: DBloque[] }
-export type Formato = 'pdf' | 'xlsx' | 'pptx' | 'png'
+export interface Doc { titulo: string; meta: [string, string][]; parrafos: [string, string][]; bloques: DBloque[]; sesion?: { nombre: string; fecha: string; hora: string; lugar: string; jugadores: string; cargas: string; objetivo: string; observaciones: string } }
+export type Formato = 'pdf' | 'xlsx' | 'pptx' | 'png' | 'campo' | 'ficha' | 'sesion'
 
 const sum = (ts: { duracionMin: number | null }[]) => ts.reduce((a, t) => a + (t.duracionMin ?? 0), 0)
 
@@ -14,11 +14,13 @@ export function docDeSesion(s: Sesion): Doc {
   const total = s.bloques.reduce((a, b) => a + sum(b.tareas), 0)
   return {
     titulo: s.nombre || 'Sesión',
+    sesion: { nombre: s.nombre || 'Sesión', fecha: s.fecha.split('-').reverse().join('/'), hora: s.horaInicio ?? '', lugar: s.lugar ?? '', cargas: s.intensidad ?? '', objetivo: s.objetivoPrincipal, observaciones: s.observaciones,
+      jugadores: s.jugadores != null ? `Jugadores disponibles: ${s.jugadores}${s.porteros != null ? ` + ${s.porteros}` : ''}` : '' },
     meta: ([['Temporada', s.temporada], ['Fecha', s.fecha], ['Día', s.dia ?? ''], ['Equipo', s.equipo], ['Categoría', s.categoria], ['Microciclo', s.microciclo], ['Lugar', s.lugar ?? ''], ['Jugadores', s.jugadores != null ? String(s.jugadores) : ''], ['Porteros', s.porteros != null ? String(s.porteros) : ''], ['Intensidad', s.intensidad ?? ''], ['Hora', s.horaInicio ?? ''], ['Entrenadores', s.entrenadores ?? ''], ['Duración', `${total} min${s.duracionPrevista ? ` (prevista ${s.duracionPrevista})` : ''}`]] as [string, string][]).filter(m => m[1]),
     parrafos: ([['Objetivo principal', s.objetivoPrincipal], ['Justificación metodológica', s.justificacion ?? ''], ['Observaciones', s.observaciones], ['Después de entrenar', s.balance ?? '']] as [string, string][]).filter(p => p[1]),
     bloques: s.bloques.map(b => ({
       nombre: b.nombre, hora: rango(h?.bloques[b.uid]), min: sum(b.tareas), objetivo: b.objetivo, obs: b.observaciones,
-      tareas: b.tareas.map((t, i) => ({ hora: rango(h?.tareas[t.uid]), nota: t.nota?.trim() || undefined, n: i + 1, nombre: t.snapshot.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.snapshot.espacio, texto: t.snapshot.descripcion, objetivos: t.snapshot.objetivos, adaptacion: t.adaptacion.trim(), img: t.snapshot.grafico })),
+      tareas: b.tareas.map((t, i) => ({ hora: rango(h?.tareas[t.uid]), nota: t.nota?.trim() || undefined, n: i + 1, nombre: t.snapshot.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.snapshot.espacio, texto: t.snapshot.descripcion, objetivos: t.snapshot.objetivos, adaptacion: t.adaptacion.trim(), img: t.snapshot.grafico, campo: t.snapshot.campograma })),
     })),
   }
 }
@@ -26,7 +28,7 @@ export function docDeTarea(t: Tarea): Doc {
   const extra = ([['Material', t.material], ['Reglas', t.reglas], ['Consignas', t.consignas], ['Variables', t.variables], ['Progresiones', t.progresiones]] as [string, string][]).filter(x => x[1]?.trim()).map(([k, v]) => `${k}: ${v}`).join('\n')
   return {
     titulo: t.nombre || 'Tarea', meta: ([['Sección', t.seccion], ['Espacio', t.espacio], ['Jugadores', t.jugadores]] as [string, string][]).filter(m => m[1]), parrafos: [],
-    bloques: [{ nombre: t.seccion || 'Tarea', min: t.duracionMin ?? 0, objetivo: '', obs: '', tareas: [{ n: 1, nombre: t.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.espacio, texto: [t.descripcion, extra].filter(Boolean).join('\n\n'), objetivos: t.objetivos, adaptacion: '', img: t.grafico }] }],
+    bloques: [{ nombre: t.seccion || 'Tarea', min: t.duracionMin ?? 0, objetivo: '', obs: '', tareas: [{ n: 1, nombre: t.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.espacio, texto: [t.descripcion, extra].filter(Boolean).join('\n\n'), objetivos: t.objetivos, adaptacion: '', img: t.grafico, campo: t.campograma }] }],
   }
 }
 
@@ -155,6 +157,27 @@ async function pptx(d: Doc, imgs: Map<string, Img>, m: MarcaImg): Promise<Blob> 
   return (await p.write({ outputType: 'blob' })) as Blob
 }
 
+/* ───────── PowerPoint con el campograma del club, editable (una diapositiva por tarea) ───────── */
+async function campo(d: Doc, imgs: Map<string, Img>): Promise<Blob> {
+  const PptxGenJS = (await import('pptxgenjs')).default
+  const { cargarClub, diapoClub, SLIDE } = await import('./campograma/pptxClub')
+  const p = new PptxGenJS(), club = await cargarClub(); p.defineLayout(SLIDE); p.layout = SLIDE.name
+  for (const b of d.bloques) for (const t of b.tareas) diapoClub(p, club, { titulo: t.nombre, diagrama: t.campo, imagen: t.img ? imgs.get(t.img) : undefined })
+  return (await p.write({ outputType: 'blob' })) as Blob
+}
+
+/* ───────── Hojas del club: «Modelo tarea» y «Modelo sesión» ───────── */
+async function hoja(d: Doc, imgs: Map<string, Img>, deSesion: boolean): Promise<Blob> {
+  const { hojaClub } = await import('./campograma/fichaClub')
+  const { aDataUrl } = await import('./campograma/render')
+  const url = deSesion ? (await import('./campograma/club/hoja-sesion.pptx?url')).default : (await import('./campograma/club/hoja-tarea.pptx?url')).default
+  const [plantilla, pista] = await Promise.all([fetch(url).then(r => r.arrayBuffer()), aDataUrl((await import('./campograma/club/pista.jpg')).default)])
+  const tareas = d.bloques.flatMap(b => b.tareas.map(t => ({ parte: b.nombre, min: t.min, nombre: t.nombre, objetivos: t.objetivos, imagen: t.img ? imgs.get(t.img) : undefined,
+    texto: [t.texto, t.adaptacion && `Adaptación: ${t.adaptacion}`].filter(Boolean).join('\n') })))
+  const { zip } = await hojaClub(plantilla, tareas, pista, deSesion ? d.sesion : undefined)
+  return await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' })
+}
+
 /* ───────── PNG (lienzo, una imagen larga con la hoja de sesión) ───────── */
 async function png(d: Doc, imgs: Map<string, Img>, m: MarcaImg): Promise<Blob> {
   const W = 1240, M = 60, CW = W - 2 * M
@@ -193,9 +216,9 @@ async function png(d: Doc, imgs: Map<string, Img>, m: MarcaImg): Promise<Blob> {
 
 /** Genera el archivo sin descargarlo (para la vista previa). */
 export async function generar(d0: Doc, f: Formato, o: Opciones = OPC_DEF): Promise<{ blob: Blob; nombre: string; doc: Doc }> {
-  const d = aplicarOpciones(d0, o)
+  const d = aplicarOpciones(d0, f === 'campo' || f === 'ficha' || f === 'sesion' ? OPC_DEF : o)
   const imgs = f === 'xlsx' ? new Map<string, Img>() : await cargarImagenes(d), m = await cargarMarca()
-  const blob = f === 'pdf' ? await pdf(d, imgs, m) : f === 'xlsx' ? await xlsx(d, m) : f === 'pptx' ? await pptx(d, imgs, m) : await png(d, imgs, m)
-  return { blob, nombre: `${slug(d.titulo)}.${f}`, doc: d }
+  const blob = f === 'pdf' ? await pdf(d, imgs, m) : f === 'xlsx' ? await xlsx(d, m) : f === 'pptx' ? await pptx(d, imgs, m) : f === 'campo' ? await campo(d, imgs) : f === 'ficha' ? await hoja(d, imgs, false) : f === 'sesion' ? await hoja(d, imgs, true) : await png(d, imgs, m)
+  return { blob, nombre: `${slug(d.titulo)}${f === 'campo' ? '-campograma.pptx' : f === 'ficha' ? '-hoja-tarea.pptx' : f === 'sesion' ? '-hoja-sesion.pptx' : '.' + f}`, doc: d }
 }
 export async function exportar(d: Doc, f: Formato, o: Opciones = OPC_DEF) { const r = await generar(d, f, o); descargar(r.blob, r.nombre) }

@@ -15,6 +15,9 @@ export const COLORS = {
   gris: '#d8d2cc',
   azul: '#1f6fe0',
   negro: '#201418',
+  naranja: '#ff9900',
+  amarillo: '#ffe600',
+  verde: '#00a84f',
 }
 
 export const COLOR_OPTIONS = Object.keys(COLORS)
