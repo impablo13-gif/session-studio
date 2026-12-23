@@ -75,7 +75,7 @@ function partir(desc: string) {
   return { objetivos, observaciones, descripcion: desc.replace(/\n{3,}/g, '\n\n').trim() }
 }
 /** Subir al regenerar biblioteca.json: los dispositivos que ya la tienen se actualizan al abrir. */
-export const VERSION_BIBLIOTECA = 5
+export const VERSION_BIBLIOTECA = 6
 /** Importa biblioteca.json: añade lo nuevo y corrige lo que el usuario no ha tocado. Nunca pisa ediciones suyas. */
 export async function importarBiblioteca(): Promise<{ nuevas: number; total: number }> {
   const raw: any[] = await (await fetch('./data/biblioteca.json')).json()
