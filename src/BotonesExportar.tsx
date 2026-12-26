@@ -6,8 +6,8 @@ import { useEscape } from './useEscape'
 import { useFocusTrap } from './useFocusTrap'
 
 const FORMATOS: [Formato, string][] = [['pdf', 'PDF'], ['xlsx', 'Excel'], ['pptx', 'PowerPoint'], ['png', 'Imagen PNG'], ['campo', 'Campograma editable (PowerPoint)'], ['ficha', 'Hoja de tarea del club (PowerPoint)'], ['sesion', 'Hoja de sesión del club (PowerPoint)']]
-const OPCIONES: [keyof Opciones, string][] = [['esquemas', 'Esquemas'], ['horas', 'Horas previstas'], ['observaciones', 'Observaciones'], ['notas', 'Adaptaciones y notas tras entrenar']]
-const guardadas = (): Opciones => ({ ...OPC_DEF, ...JSON.parse(localStorage.getItem('ss.exportOpc') || '{}') })
+const OPCIONES: [keyof Opciones, string][] = [['esquemas', 'Esquemas'], ['horas', 'Horas previstas'], ['observaciones', 'Observaciones'], ['notas', 'Adaptaciones, tiempos y notas'], ['nombres', 'Nombres de los jugadores']]
+const guardadas = (): Opciones => ({ ...OPC_DEF, ...JSON.parse(localStorage.getItem('ss.exportOpc') || '{}'), nombres: false }) // los nombres se activan cada vez
 
 /** Botón "Exportar…": elige formato y contenido, previsualiza y descarga. `doc` se calcula al abrir para usar los datos actuales. */
 export default function BotonesExportar({ doc }: { doc: () => Doc }) {
@@ -40,7 +40,7 @@ function Modal({ d, onClose }: { d: Doc; onClose: () => void }) {
         <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 md:grid-cols-[15rem_1fr]">
           <div className="space-y-4">
             <fieldset><legend className="mb-1 text-sm font-semibold">Formato</legend><div className="space-y-1">{FORMATOS.filter(([k]) => k !== 'sesion' || d.sesion).map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="radio" name="fmt" checked={f === k} onChange={() => setF(k)} />{l}</label>)}</div></fieldset>
-            <fieldset><legend className="mb-1 text-sm font-semibold">Incluir</legend><div className="space-y-1">{OPCIONES.map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={o[k]} disabled={(f === 'xlsx' && k === 'esquemas') || f === 'campo' || f === 'ficha' || f === 'sesion'} onChange={e => cambiar(k, e.target.checked)} />{l}</label>)}</div>{f === 'xlsx' && <p className="mt-1 text-xs text-suave">El Excel no lleva imágenes.</p>}</fieldset>
+            <fieldset><legend className="mb-1 text-sm font-semibold">Incluir</legend><div className="space-y-1">{OPCIONES.filter(([k]) => k !== 'nombres' || d.parrafos.some(p => p[0] === 'Asistentes')).map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={o[k]} disabled={(f === 'xlsx' && k === 'esquemas') || f === 'campo' || f === 'ficha' || f === 'sesion'} onChange={e => cambiar(k, e.target.checked)} />{l}</label>)}</div>{f === 'xlsx' && <p className="mt-1 text-xs text-suave">El Excel no lleva imágenes.</p>}</fieldset>
             <div className="flex flex-col gap-2"><button className="btn" onClick={preparar} disabled={ocupado}>{ocupado ? 'Generando…' : 'Previsualizar'}</button><button className="btn btn-p" onClick={bajar} disabled={ocupado}>Descargar {f === 'campo' || f === 'ficha' || f === 'sesion' ? 'PPTX' : f.toUpperCase()}</button></div>
             {error && <p role="alert" className="text-sm text-peligro">{error}</p>}
           </div>

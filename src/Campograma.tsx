@@ -5,6 +5,7 @@ import { anadirASesion, db, nuevaTarea, uid, type Tarea } from './db'
 import { docDeTarea, exportar, type Formato } from './exportar'
 import { SECCIONES } from './seccion'
 import { avisar } from './toast'
+import { conHabituales } from './habituales'
 
 const vacia = () => ({ id: uid(), seccion: 'PARTE PRINCIPAL', duracionMin: null as number | null, nombre: '', descripcion: '', objetivos: '' })
 const BORRADOR = 'ss.campograma'
@@ -22,7 +23,7 @@ export default function Campograma() {
   const guardar = async () => {
     const t = tarea()
     await db.tareas.put(t)
-    if (destino) { const r = await anadirASesion(t, destino); avisar(r.mensaje, r.deshacer) } else avisar(`Tarea «${t.nombre || 'sin nombre'}» guardada en la biblioteca`)
+    if (destino) { const r = await anadirASesion(t, destino, conHabituales); avisar(r.mensaje, r.deshacer) } else avisar(`Tarea «${t.nombre || 'sin nombre'}» guardada en la biblioteca`)
   }
   const bajar = (formato: Formato) => exportar(docDeTarea(tarea()), formato).catch(e => avisar(`No se pudo generar el PowerPoint: ${e.message}`))
   const nueva = () => { const previa = f; localStorage.removeItem(BORRADOR); setF(vacia()); setDestino(''); avisar('Ficha en blanco', () => set(previa)) }

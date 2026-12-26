@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { conHabituales } from './habituales'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type SesionTarea } from './db'
 import { comprobar, elegir, generarSesion, tareaDeDecision, type Hueco, type ParamsSesion, type Resultado } from './ia/sesion'
@@ -40,7 +41,7 @@ export default function GeneradorSesion({ onAbrir }: { onAbrir: (id: string) => 
     mutar(bi, t.uid, x => { x.snapshot.campograma = d; x.snapshot.grafico = png })
   })
   const quitar = (bi: number, u: string) => { if (!r) return; const s = structuredClone(r.sesion); s.bloques[bi].tareas = s.bloques[bi].tareas.filter(t => t.uid !== u); setR({ ...r, sesion: s, avisos: comprobar(s, p) }) }
-  const guardar = async () => { if (!r) return; await db.sesiones.add({ ...r.sesion, modificada: Date.now() }); onAbrir(r.sesion.id) }
+  const guardar = async () => { if (!r) return; await db.sesiones.add({ ...conHabituales(r.sesion), modificada: Date.now() }); onAbrir(r.sesion.id) }
   const tot = r?.sesion.bloques.reduce((a, b) => a + b.tareas.reduce((x, t) => x + (t.duracionMin ?? 0), 0), 0) ?? 0
 
   return (

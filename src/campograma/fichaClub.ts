@@ -48,7 +48,7 @@ export async function hojaClub(plantilla: ArrayBuffer | Uint8Array, tareas: Tare
     let b = ficha.replace('rIdCampo', rid).replace('{{ROT}}', gira ? '16200000' : '0').replace('{{Y}}', String(y * E))
     for (const [k, v] of [['PX', px], ['PY', py], ['PW', pw], ['PH', ph]] as const) b = b.replace(`{{${k}}}`, String(Math.round(v * E)))
     // Texto largo: letra más pequeña para que no se salga de su caja.
-    const sz = t.texto.length > 800 ? '600' : t.texto.length > 450 ? '700' : '800'
+    const sz = t.texto.length > 1200 ? '500' : t.texto.length > 800 ? '600' : t.texto.length > 450 ? '700' : '800'
     b = b.replace(/<a:p>[\s\S]*?<\/a:p>/g, p => (p.includes('{{TEXTO}}') ? p.replace('sz="800"', `sz="${sz}"`) : p))
     b = rellenar(b, 'MIN', t.min != null ? `${t.min}’` : '’')
     b = rellenar(b, 'PARTE', etiqueta(t.parte))

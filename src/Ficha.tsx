@@ -1,11 +1,14 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { marcarPendiente, puedoSalir } from './cambios'
 import ImagenAmpliable from './ImagenAmpliable'
 import { limpiarTexto, CAMPOS_TEXTO } from './limpieza'
-import { diasDesde, usoPorTarea, temasDe, TEMAS_BASE } from './plan'
+import { diasDesde, textoJugadores, usoPorTarea, temasDe, TEMAS_BASE } from './plan'
 import { avisar } from './toast'
+import { conHabituales } from './habituales'
+import { hoyISO } from './fecha'
 import { useFocusTrap } from './useFocusTrap'
 import { anadirASesion, db, guardarTarea, marcarBorrada, nuevaTarea, uid, type Tarea } from './db'
-import { bandaSeccion, nombreSeccion } from './seccion'
+import { bandaSeccion, nombreSeccion, SECCIONES } from './seccion'
 import { useLiveQuery } from 'dexie-react-hooks'
 import EditorCampograma from './campograma/Editor'
 import Leyenda from './Leyenda'
@@ -19,12 +22,21 @@ const APARTADOS: { k: keyof Tarea; t: string; largo?: boolean }[] = [
   { k: 'correcciones', t: 'Correcciones / intervenciones del entrenador', largo: true }, { k: 'variables', t: 'Variables', largo: true }, { k: 'progresiones', t: 'Progresiones', largo: true },
   { k: 'regresiones', t: 'Regresiones', largo: true }, { k: 'indicadores', t: 'Indicadores de éxito', largo: true }, { k: 'observaciones', t: 'Observaciones', largo: true },
 ]
-export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: () => void; onOpen: (id: string) => void }) {
+export default function Ficha({ id, onClose: cerrar, onOpen: abrir }: { id: string; onClose: () => void; onOpen: (id: string) => void }) {
   const t = useLiveQuery(() => db.tareas.get(id), [id])
   const hist = useLiveQuery(() => db.historial.where('tareaId').equals(id).reverse().sortBy('ts'), [id])
   const rel = useLiveQuery(async () => t ? (await db.tareas.bulkGet(t.relaciones.map(r => r.id))).filter(Boolean) as Tarea[] : [], [t?.relaciones])
   const sesiones = useLiveQuery(() => db.sesiones.toArray(), []) ?? []
-  const [ed, setEd] = useState<Tarea | null>(null)
+  const [ed, setEd] = useState<Tarea | null>(null), base = useRef<Tarea | null>(null) // base: la tarea al empezar a editar
+  const cambios = ed && base.current ? Object.fromEntries((Object.keys(ed) as (keyof Tarea)[]).filter(k => ed[k] !== base.current![k]).map(k => [k, ed[k]])) as Partial<Tarea> : {}
+  const sucio = Object.keys(cambios).length > 0
+  useEffect(() => {
+    marcarPendiente(sucio); if (!sucio) return
+    const f = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', f)
+    return () => { window.removeEventListener('beforeunload', f); marcarPendiente(false) }
+  }, [sucio])
+  const onClose = () => { if (puedoSalir()) cerrar() }
+  const onOpen = (x: string) => { if (puedoSalir()) { setEd(null); abrir(x) } }
   const [tag, setTag] = useState(''), [tema, setTema] = useState('')
   const [verHist, setVerHist] = useState(false)
   const [campo, setCampo] = useState(false)
@@ -33,17 +45,18 @@ export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: ()
   useEscape(() => { if (!campo) onClose() })
   if (!t) return null
   const act = ed ?? t
-  const upd = (k: keyof Tarea, v: any) => setEd({ ...act, [k]: v })
-  const guardar = async () => { await guardarTarea(ed!, 'edición'); setEd(null) }
+  const editar = (n: Tarea) => { if (!ed) base.current = t; setEd(n) }
+  const upd = (k: keyof Tarea, v: any) => editar({ ...act, [k]: v })
+  const guardar = async () => { if (sucio) await guardarTarea({ ...t, ...cambios }, 'edición'); setEd(null) }
   const duplicar = async () => { const c = nuevaTarea({ ...t, id: uid(), nombre: t.nombre + ' (copia)', origen: 'manual', estado: 'manual', relaciones: [{ tipo: 'variante', id: t.id }], favorita: false, creada: Date.now() }); await db.tareas.add(c); onOpen(c.id) }
-  const eliminar = async () => { const h = await db.historial.where('tareaId').equals(id).toArray(); await db.historial.where('tareaId').equals(id).delete(); await db.tareas.delete(id); await marcarBorrada(id); onClose(); avisar(`Tarea «${t.nombre || 'sin nombre'}» eliminada`, async () => { await db.tareas.put(t); await db.historial.bulkPut(h); await marcarBorrada(id, false) }) }
+  const eliminar = async () => { const h = await db.historial.where('tareaId').equals(id).toArray(); await db.historial.where('tareaId').equals(id).delete(); await db.tareas.delete(id); await marcarBorrada(id); cerrar(); avisar(`Tarea «${t.nombre || 'sin nombre'}» eliminada`, async () => { await db.tareas.put(t); await db.historial.bulkPut(h); await marcarBorrada(id, false) }) }
   const uso = usoPorTarea(sesiones).get(id)
-  const hoy = new Date().toISOString().slice(0, 10)
+  const hoy = hoyISO()
   // Próximas primero (la más cercana arriba); después las pasadas recientes.
   const destinos = sesiones.filter(s => !s.plantilla).sort((a, b) => (+(a.fecha < hoy) - +(b.fecha < hoy)) || (a.fecha < hoy ? b.fecha.localeCompare(a.fecha) : a.fecha.localeCompare(b.fecha))).slice(0, 8)
-  const aSesion = async (sid: string) => { const r = await anadirASesion(t, sid); avisar(r.mensaje, r.deshacer) }
-  const limpiar = () => { const n = { ...act } as any; for (const k of CAMPOS_TEXTO) if (typeof n[k] === 'string') n[k] = limpiarTexto(n[k]); setEd(n) }
-  const vacio = <span className="text-suave/70 italic">pendiente</span>
+  const aSesion = async (sid: string) => { const r = await anadirASesion(t, sid, conHabituales); avisar(r.mensaje, r.deshacer) }
+  const limpiar = () => { const n = { ...act } as any; for (const k of CAMPOS_TEXTO) if (typeof n[k] === 'string') n[k] = limpiarTexto(n[k]); editar(n) }
+  const faltan = APARTADOS.filter(({ k }) => !String(t[k] ?? '').trim()).length
   return (
     <aside ref={aside} className="fixed inset-y-0 right-0 z-30 flex w-full max-w-2xl flex-col border-l border-linea bg-hoja shadow-2xl no-print" role="dialog" aria-modal="true" aria-label="Ficha de tarea">
       <header className="flex items-start gap-3 border-b border-linea p-4">
@@ -63,7 +76,7 @@ export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: ()
           <option value="">+ Añadir a sesión</option><option value="nueva">Nueva sesión</option>
           {destinos.map(s => <option key={s.id} value={s.id}>{s.fecha.split('-').reverse().slice(0, 2).join('/')} · {s.nombre || 'Sin nombre'}</option>)}</select>}
         {ed ? <><button className="btn btn-p" onClick={guardar}>Guardar</button><button className="btn" onClick={limpiar}>Limpiar texto</button><button className="btn" onClick={() => setEd(null)}>Cancelar</button></>
-          : <><button className="btn" onClick={() => setEd(t)}>Editar</button>
+          : <><button className="btn" onClick={() => editar(t)}>Editar</button>
             <button className="btn" onClick={limpiar} title="Une líneas cortadas y quita viñetas sueltas; lo revisas antes de guardar">Limpiar texto</button>
             <button className="btn" onClick={() => guardarTarea({ ...t, favorita: !t.favorita }, 'favorita')}>{t.favorita ? '★ Favorita' : '☆ Favorita'}</button>
             <button className="btn" onClick={duplicar}>Duplicar</button>
@@ -73,7 +86,8 @@ export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: ()
             <button className="btn ml-auto text-peligro" onClick={eliminar}>Eliminar</button></>}
       </div>
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
-        <div className={'rounded-lg px-3 py-2 text-lg font-bold uppercase tracking-wide ' + bandaSeccion(t.seccion)}>{nombreSeccion(t.seccion)}</div>
+        <div className={'flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-lg font-bold uppercase tracking-wide ' + bandaSeccion(act.seccion)}>{nombreSeccion(act.seccion)}
+          <select className="btn !text-tinta" aria-label="Parte de la sesión" value={act.seccion} onChange={e => { const v = e.target.value; ed ? upd('seccion', v) : guardarTarea({ ...t, seccion: v }, 'parte de la sesión') }}>{[...new Set([...SECCIONES, act.seccion])].map(x => <option key={x} value={x}>{x ? x.charAt(0) + x.slice(1).toLowerCase() : 'Sin asignar'}</option>)}</select></div>
         {t.grafico && <ImagenAmpliable src={t.grafico} alt="Esquema de la tarea" className="max-h-80 rounded-lg border border-linea" />}
         {t.grafico && t.campograma && <Leyenda />}
         {!t.grafico && <p className="rounded-lg border border-dashed border-linea p-3 text-sm text-suave">Sin esquema gráfico.</p>}
@@ -98,18 +112,21 @@ export default function Ficha({ id, onClose, onOpen }: { id: string; onClose: ()
           <form onSubmit={async e => { e.preventDefault(); const v = tag.trim(); if (v && !t.etiquetas.includes(v)) await guardarTarea({ ...t, etiquetas: [...t.etiquetas, v] }, 'etiqueta'); setTag('') }}>
             <input className="rounded-full border border-linea px-2.5 py-0.5 text-xs outline-none" placeholder="+ etiqueta" aria-label="Añadir etiqueta" value={tag} onChange={e => setTag(e.target.value)} /></form>
         </div>
-        {APARTADOS.map(({ k, t: titulo, largo }) => (
+        {APARTADOS.filter(({ k }) => ed || String(t[k] ?? '').trim()).map(({ k, t: titulo, largo }) => (
           <section key={k}>
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-suave">{titulo}</h3>
             {ed ? (largo ? <textarea className="input min-h-24" value={String(act[k] ?? '')} onChange={e => upd(k, e.target.value)} /> : <input className="input" value={String(act[k] ?? '')} onChange={e => upd(k, e.target.value)} />)
-              : <p className="whitespace-pre-wrap text-sm leading-relaxed">{String(t[k] ?? '').trim() || vacio}</p>}
+              : <p className="whitespace-pre-wrap text-sm leading-relaxed">{String(t[k] ?? '').trim()}</p>}
           </section>))}
-        {ed && <label className="block text-sm">Duración (min)<input type="number" className="input mt-1 w-28" value={act.duracionMin ?? ''} onChange={e => upd('duracionMin', e.target.value === '' ? null : +e.target.value)} /></label>}
+        {!ed && faltan > 0 && <button className="btn" onClick={() => editar(t)}>Completar ficha ({faltan} apartados vacíos)</button>}
+        {ed ? <div className="flex flex-wrap gap-3 text-sm">{([['duracionMin', 'Duración (min)'], ['jugMin', 'Jugadores, mínimo'], ['jugMax', 'Jugadores, máximo']] as const).map(([k, l]) => <label key={k}>{l}<input type="number" min={0} className="input mt-1 !block !w-32" value={act[k] ?? ''} onChange={e => upd(k, e.target.value === '' ? null : Math.max(0, +e.target.value))} /></label>)}</div>
+          : textoJugadores(t) && <p className="text-sm">Pide <b>{textoJugadores(t)}</b></p>}
         {!!rel?.length && <section><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-suave">Relacionadas (duplicados y variantes)</h3>
           <ul className="space-y-1 text-sm">{t.relaciones.map(r => { const o = rel.find(x => x.id === r.id); return o && <li key={r.id}><button className="underline" onClick={() => onOpen(o.id)}>{o.nombre || '(sin nombre)'}</button> <span className="text-suave">· {r.tipo.replace('_', ' ')}{r.similitud ? ` ${Math.round(r.similitud * 100)}%` : ''} · {o.procedencia?.ruta.slice(0, 22)}</span></li> })}</ul></section>}
         <section className="rounded-lg bg-papel p-3 text-sm"><h3 className="mb-1 text-lg">Uso en sesiones</h3>
-          {uso ? <><p>Usada <b>{uso.veces}</b> {uso.veces === 1 ? 'vez' : 'veces'} · última el {new Date(uso.ultima + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} ({diasDesde(uso.ultima) === 0 ? 'hoy' : `hace ${diasDesde(uso.ultima)} días`})</p>
-            {uso.notas.length > 0 && <ul className="mt-1 space-y-1">{uso.notas.map((n, i) => <li key={i} className="rounded bg-hoja p-2 text-xs"><b>{n.fecha} · {n.sesion}:</b> {n.nota}</li>)}</ul>}</> : <p className="text-suave">Todavía no se ha usado en ninguna sesión.</p>}</section>
+          {uso?.proxima && <p>Programada el {new Date(uso.proxima + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</p>}
+          {uso?.veces ? <><p>Usada <b>{uso.veces}</b> {uso.veces === 1 ? 'vez' : 'veces'} · última el {new Date(uso.ultima + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} ({diasDesde(uso.ultima) === 0 ? 'hoy' : `hace ${diasDesde(uso.ultima)} días`})</p>
+            {uso.notas.length > 0 && <ul className="mt-1 space-y-1">{uso.notas.map((n, i) => <li key={i} className="rounded bg-hoja p-2 text-xs"><b>{n.fecha} · {n.sesion}:</b> {n.nota}</li>)}</ul>}</> : !uso?.proxima && <p className="text-suave">Todavía no se ha usado en ninguna sesión.</p>}</section>
         <section className="rounded-lg bg-papel p-3 text-xs text-suave">
           <h3 className="mb-1 font-semibold uppercase tracking-wide">Procedencia documental</h3>
           {t.procedencia ? <>Documento: {t.procedencia.ruta} · pág./diap. {t.procedencia.pagina}{t.procedencia.sesionNum ? ` · sesión ${t.procedencia.sesionNum}` : ''}{t.procedencia.fecha ? ` · ${t.procedencia.fecha}` : ''} · extraída {t.procedencia.extraida}

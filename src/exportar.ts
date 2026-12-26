@@ -1,6 +1,7 @@
 // Exportadores locales (sin servicios externos): PDF, Excel, PowerPoint y PNG. Las librerías pesadas se cargan solo al exportar.
-import type { Sesion, Tarea } from './db'
-import { horario } from './plan'
+import type { Jugador, Sesion, Tarea } from './db'
+import { horario, listaDetalles, materialDe, minReales } from './plan'
+import { hoyISO } from './fecha'
 
 export interface Item { hora?: string; nota?: string; n: number; nombre: string; min: number | null; espacio: string; texto: string; objetivos: string; adaptacion: string; img: string | null; campo?: any }
 export interface DBloque { hora?: string; nombre: string; min: number; objetivo: string; obs: string; tareas: Item[] }
@@ -9,34 +10,36 @@ export type Formato = 'pdf' | 'xlsx' | 'pptx' | 'png' | 'campo' | 'ficha' | 'ses
 
 const sum = (ts: { duracionMin: number | null }[]) => ts.reduce((a, t) => a + (t.duracionMin ?? 0), 0)
 
-export function docDeSesion(s: Sesion): Doc {
+const conDetalles = (t: Tarea) => [t.descripcion, listaDetalles(t).map(([k, v]) => `${k}: ${v}`).join('\n')].filter(Boolean).join('\n\n')
+/** `plantel` solo sirve para los nombres, que no se exportan salvo que se marque la opción. */
+export function docDeSesion(s: Sesion, plantel: Jugador[] = []): Doc {
+  const nombres = (ids: string[] = []) => ids.map(id => plantel.find(j => j.id === id)?.nombre).filter(Boolean).join(', ')
   const h = horario(s), rango = (x?: { ini: string; fin: string }) => (x ? `${x.ini}-${x.fin}` : undefined)
   const total = s.bloques.reduce((a, b) => a + sum(b.tareas), 0)
   return {
     titulo: s.nombre || 'Sesión',
-    sesion: { nombre: s.nombre || 'Sesión', fecha: s.fecha.split('-').reverse().join('/'), hora: s.horaInicio ?? '', lugar: s.lugar ?? '', cargas: s.intensidad ?? '', objetivo: s.objetivoPrincipal, observaciones: s.observaciones,
+    sesion: { nombre: s.nombre || 'Sesión', fecha: s.fecha.split('-').reverse().join('/'), hora: s.horaInicio ?? '', lugar: s.lugar ?? '', cargas: s.intensidad ?? '', objetivo: s.objetivoPrincipal, observaciones: [s.observaciones, materialDe(s) && `Material: ${materialDe(s)}`].filter(Boolean).join(' · '),
       jugadores: s.jugadores != null ? `Jugadores disponibles: ${s.jugadores}${s.porteros != null ? ` + ${s.porteros}` : ''}` : '' },
     meta: ([['Temporada', s.temporada], ['Fecha', s.fecha], ['Día', s.dia ?? ''], ['Equipo', s.equipo], ['Categoría', s.categoria], ['Microciclo', s.microciclo], ['Lugar', s.lugar ?? ''], ['Jugadores', s.jugadores != null ? String(s.jugadores) : ''], ['Porteros', s.porteros != null ? String(s.porteros) : ''], ['Intensidad', s.intensidad ?? ''], ['Hora', s.horaInicio ?? ''], ['Entrenadores', s.entrenadores ?? ''], ['Duración', `${total} min${s.duracionPrevista ? ` (prevista ${s.duracionPrevista})` : ''}`]] as [string, string][]).filter(m => m[1]),
-    parrafos: ([['Objetivo principal', s.objetivoPrincipal], ['Justificación metodológica', s.justificacion ?? ''], ['Observaciones', s.observaciones], ['Después de entrenar', s.balance ?? '']] as [string, string][]).filter(p => p[1]),
+    parrafos: ([['Objetivo principal', s.objetivoPrincipal], ['Justificación metodológica', s.justificacion ?? ''], ['Material', materialDe(s)], ['Observaciones', s.observaciones], ['Asistentes', nombres(s.asistencia)], ['Equipos', (s.equipos ?? []).map((e, i) => `${i + 1}) ${nombres(e)}`).filter(x => x.length > 3).join('  ')], ['Después de entrenar', s.balance ?? '']] as [string, string][]).filter(p => p[1]),
     bloques: s.bloques.map(b => ({
       nombre: b.nombre, hora: rango(h?.bloques[b.uid]), min: sum(b.tareas), objetivo: b.objetivo, obs: b.observaciones,
-      tareas: b.tareas.map((t, i) => ({ hora: rango(h?.tareas[t.uid]), nota: t.nota?.trim() || undefined, n: i + 1, nombre: t.snapshot.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.snapshot.espacio, texto: t.snapshot.descripcion, objetivos: t.snapshot.objetivos, adaptacion: t.adaptacion.trim(), img: t.snapshot.grafico, campo: t.snapshot.campograma })),
+      tareas: b.tareas.map((t, i) => ({ hora: rango(h?.tareas[t.uid]), nota: [minReales(t.segReales) && `Real: ${minReales(t.segReales)} min.`, t.nota?.trim()].filter(Boolean).join(' ') || undefined, n: i + 1, nombre: t.snapshot.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.snapshot.espacio, texto: conDetalles(t.snapshot), objetivos: t.snapshot.objetivos, adaptacion: t.adaptacion.trim(), img: t.snapshot.grafico, campo: t.snapshot.campograma })),
     })),
   }
 }
 export function docDeTarea(t: Tarea): Doc {
-  const extra = ([['Material', t.material], ['Reglas', t.reglas], ['Consignas', t.consignas], ['Variables', t.variables], ['Progresiones', t.progresiones]] as [string, string][]).filter(x => x[1]?.trim()).map(([k, v]) => `${k}: ${v}`).join('\n')
   return {
     titulo: t.nombre || 'Tarea', meta: ([['Sección', t.seccion], ['Espacio', t.espacio], ['Jugadores', t.jugadores]] as [string, string][]).filter(m => m[1]), parrafos: [],
-    bloques: [{ nombre: t.seccion || 'Tarea', min: t.duracionMin ?? 0, objetivo: '', obs: '', tareas: [{ n: 1, nombre: t.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.espacio, texto: [t.descripcion, extra].filter(Boolean).join('\n\n'), objetivos: t.objetivos, adaptacion: '', img: t.grafico, campo: t.campograma }] }],
+    bloques: [{ nombre: t.seccion || 'Tarea', min: t.duracionMin ?? 0, objetivo: '', obs: '', tareas: [{ n: 1, nombre: t.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.espacio, texto: conDetalles(t), objetivos: t.objetivos, adaptacion: '', img: t.grafico, campo: t.campograma }] }],
   }
 }
 
-export interface Opciones { esquemas: boolean; observaciones: boolean; notas: boolean; horas: boolean }
-export const OPC_DEF: Opciones = { esquemas: true, observaciones: true, notas: true, horas: true }
+export interface Opciones { esquemas: boolean; observaciones: boolean; notas: boolean; horas: boolean; nombres: boolean }
+export const OPC_DEF: Opciones = { esquemas: true, observaciones: true, notas: true, horas: true, nombres: false }
 /** Quita del documento lo que el usuario no quiere en la exportación. */
 export function aplicarOpciones(d: Doc, o: Opciones): Doc {
-  return { ...d, parrafos: d.parrafos.filter(([k]) => (k === 'Observaciones' ? o.observaciones : k === 'Después de entrenar' ? o.notas : true)),
+  return { ...d, parrafos: d.parrafos.filter(([k]) => (k === 'Asistentes' || k === 'Equipos' ? o.nombres : k === 'Observaciones' ? o.observaciones : k === 'Después de entrenar' ? o.notas : true)),
     bloques: d.bloques.map(b => ({ ...b, hora: o.horas ? b.hora : undefined, obs: o.observaciones ? b.obs : '', tareas: b.tareas.map(t => ({ ...t, hora: o.horas ? t.hora : undefined, img: o.esquemas ? t.img : null, adaptacion: o.notas ? t.adaptacion : '', nota: o.notas ? t.nota : undefined })) })) }
 }
 const slug = (s: string) => (s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'documento')
@@ -132,7 +135,7 @@ export async function exportarBibliotecaExcel(tareas: Tarea[]) {
   ws.columns = cols.map(([header, , width]) => ({ header, width }))
   ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } }
   for (const t of tareas) { const r = ws.addRow(cols.map(([, f]) => f(t) as any)); r.alignment = { wrapText: true, vertical: 'top' } }
-  descargar(new Blob([await wb.xlsx.writeBuffer()], { type: MIME_XLSX }), `biblioteca-${new Date().toISOString().slice(0, 10)}.xlsx`)
+  descargar(new Blob([await wb.xlsx.writeBuffer()], { type: MIME_XLSX }), `biblioteca-${hoyISO()}.xlsx`)
 }
 
 /* ───────── PowerPoint (pptxgenjs, 16:9, una diapositiva por tarea) ───────── */
