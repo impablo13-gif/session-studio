@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, nuevaTarea, tareaEnSesion, type Tarea } from './db'
 import { generarEsquema, generarTarea, type Borrador, type Parametros } from './ia/generar'
 import { getKey, getModelo, type Imagen } from './ia/gemini'
+import { prepararFoto } from './ia/foto'
 import { buscar, sinFiltros } from './search'
 import EditorCampograma from './campograma/Editor'
 import PitchCanvas from './campograma/PitchCanvas.jsx'
@@ -29,14 +30,7 @@ export default function Generador({ onGuardada }: { onGuardada?: (id: string) =>
     setCargando(etiqueta); setError(''); setAviso('')
     try { const r = await fn(); setB(r); setPng(null); await rasterizar(r.campograma) } catch (e: any) { setError(e.message) } finally { setCargando('') }
   }
-  /** Reduce la foto a 1600 px y JPEG: menos datos enviados y más rápido. */
-  const elegirFoto = async (f?: File) => {
-    if (!f) return setFoto(null)
-    const bmp = await createImageBitmap(f); const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
-    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
-    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
-    setFoto({ mime: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] })
-  }
+  const elegirFoto = async (f?: File) => { try { setFoto(f ? await prepararFoto(f) : null) } catch (e: any) { setError(e.message) } }
   const generar = () => { ultima.current = { texto, par }; lanzar(() => generarTarea(texto, par, todas, undefined, foto ?? undefined), 'Generando tarea…') }
   const refinar = () => { if (!b || !ajuste.trim()) return; const i = ajuste; setAjuste(''); lanzar(() => generarTarea(ultima.current.texto, ultima.current.par, todas, { instruccion: i, actual: b }, foto ?? undefined), 'Aplicando el cambio…') }
   const soloEsquema = async () => { if (!b) return; setCargando('Redibujando el esquema…'); setError('')

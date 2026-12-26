@@ -19,7 +19,7 @@ import AvisoCopia from './AvisoCopia'
 import { enCurso } from './pista'
 import { anadirAlPlantel, sinNombres } from './plantel'
 import HojaPista from './HojaPista'
-import { ArrowLeft, CalendarPlus, Copy, Eye, LayoutTemplate, Library, Send, Share2, Timer, Trash2, Undo2 } from 'lucide-react'
+import { Camera, ArrowLeft, CalendarPlus, Copy, Eye, LayoutTemplate, Library, Send, Share2, Timer, Trash2, Undo2 } from 'lucide-react'
 import { norm } from './search'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, leerPlantel, nuevaSesion, tareaEnSesion, uid, validarCopia, marcarBorrada, type Bloque, type Jugador, type Sesion, type SesionTarea, type Tarea } from './db'
@@ -58,7 +58,7 @@ function CopiarSemana({ lun, ss, reales }: { lun: string; ss: Sesion[]; reales: 
 const nTareas = (s: Sesion) => s.bloques.reduce((a, b) => a + b.tareas.length, 0)
 const cuantas = (s: Sesion) => `${nTareas(s)} ${nTareas(s) === 1 ? 'tarea' : 'tareas'}`
 
-export default function Sesiones({ abrirId, onTema }: { abrirId?: string | null; onTema: (tema: string) => void }) {
+export default function Sesiones({ abrirId, onTema, onFoto }: { abrirId?: string | null; onTema: (tema: string) => void; onFoto: () => void }) {
   const lista = useLiveQuery(() => db.sesiones.orderBy('modificada').reverse().toArray(), [])
   const [id, setId] = useState<string | null>(abrirId ?? null)
   const [seguir, setSeguir] = useState(false)
@@ -91,6 +91,7 @@ export default function Sesiones({ abrirId, onTema }: { abrirId?: string | null;
   return (
     <div className="h-full overflow-y-auto"><div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-8">
       <div className="flex flex-wrap items-center gap-2"><h1 className="mr-auto text-4xl">Sesiones</h1>
+        <button className="btn" onClick={onFoto}><Camera size={17} aria-hidden /> Desde una foto</button>
         <label className="btn cursor-pointer">Importar sesión<input type="file" accept=".sesion,.json" hidden onChange={e => { e.target.files?.[0] && importar(e.target.files[0]); e.target.value = '' }} /></label>
         <button className="btn btn-p" onClick={crear}>+ Nueva sesión</button></div>
       <div className="flex w-fit overflow-hidden rounded-lg border border-linea text-sm" role="group" aria-label="Vista de sesiones">{([[false, 'Lista'], [true, 'Mes']] as const).map(([v, l]) => <button key={l} className={'min-h-10 px-4 font-medium ' + (mes === v ? 'bg-pizarra text-white' : 'bg-hoja')} aria-pressed={mes === v} onClick={() => verMes(v)}>{l}</button>)}</div>
