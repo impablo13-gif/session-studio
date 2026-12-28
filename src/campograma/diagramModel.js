@@ -136,13 +136,50 @@ export function aColoresClub(d) {
   return Object.keys(nuevo).length ? { ...d, elements: d.elements.map((e) => (esJugador(e) && nuevo[e.color] ? { ...e, color: nuevo[e.color] } : e)) } : d
 }
 
+/** Los balones al final, para que ninguna ficha los tape. */
+export const balonEncima = (elements) => [...elements.filter((e) => e.type !== 'balon'), ...elements.filter((e) => e.type === 'balon')]
+
+const esFicha = (e) => e.type === 'jugador' || e.type === 'portero'
+// Unidades de pista por cada 1 %: la completa mide 400 x 200.
+const unidades = (d) => {
+  const largo = d.half === 'completa' ? 4 : 2
+  return d.orientation === 'vertical' ? [2, largo] : [largo, 2]
+}
+const haciaDondeMira = (e) => {
+  const r = ((e.rotation || 0) * Math.PI) / 180
+  return [Math.sin(r), -Math.cos(r)]
+}
+
+/** Sitio para el balón pegado a `de` en la dirección (dx, dy); si ahí hay otra ficha o se sale, gira hasta encontrar hueco. */
+function sitioBalon(d, de, dx, dy) {
+  const [ux, uy] = unidades(d), sep = 11, base = Math.atan2(dy, dx)
+  const sitios = [0, 45, -45, 90, -90, 135, -135, 180].map((g) => {
+    const a = base + (g * Math.PI) / 180
+    return { x: de.x + (Math.cos(a) * sep) / ux, y: de.y + (Math.sin(a) * sep) / uy }
+  })
+  const libre = (p) => p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100 && !d.elements.some((e) => esFicha(e) && Math.hypot((e.x - p.x) * ux, (e.y - p.y) * uy) < 10)
+  const p = sitios.find(libre) || sitios[0]
+  return { x: clampPct(p.x), y: clampPct(p.y) }
+}
+
+/** Saca al lado los balones que la IA dibuja encima de una ficha: hacia su pase, conducción o tiro o, si no hay, hacia donde mira. */
+function separarBalones(d) {
+  const [ux, uy] = unidades(d), dist = (a, b) => Math.hypot((a.x - b.x) * ux, (a.y - b.y) * uy)
+  return { ...d, elements: d.elements.map((b) => {
+    const ficha = b.type === 'balon' && d.elements.find((e) => esFicha(e) && dist(e, b) < 8)
+    if (!ficha) return b
+    const flecha = d.arrows.find((a) => a.kind !== 'movimiento' && dist(a.points[0], ficha) < 15)
+    const [dx, dy] = flecha ? [(flecha.points[1].x - ficha.x) * ux, (flecha.points[1].y - ficha.y) * uy] : haciaDondeMira(ficha)
+    return { ...b, ...sitioBalon(d, ficha, dx, dy) }
+  }) }
+}
+
 /** Pone un balón si el dibujo tiene jugadores y no trae ninguno: donde empieza el primer pase, conducción o tiro o,
  *  si no hay, delante del jugador de campo más centrado. No lo pone en tareas que por su nombre no lo llevan. */
 export function conBalon(d, nombre = '') {
   const jugadores = d.elements.filter((e) => e.type === 'jugador')
   if (!jugadores.length || d.elements.some((e) => e.type === 'balon') || /calma|estiramiento|movilidad|gimnasio|fuerza|sin bal[oó]n/i.test(nombre)) return d
-  // Unidades de pista por cada 1 %: la completa mide 400 x 200.
-  const largo = d.half === 'completa' ? 4 : 2, [ux, uy] = d.orientation === 'vertical' ? [2, largo] : [largo, 2]
+  const [ux, uy] = unidades(d)
   const flecha = (d.arrows || []).find((a) => a.kind !== 'movimiento' && a.points?.length > 1)
   let de, dx, dy
   if (flecha) {
@@ -151,12 +188,14 @@ export function conBalon(d, nombre = '') {
   } else {
     const lejos = (e) => Math.hypot((e.x - 50) * ux, (e.y - 50) * uy)
     de = jugadores.reduce((m, e) => (lejos(e) < lejos(m) ? e : m))
-    const r = ((de.rotation || 0) * Math.PI) / 180
-    dx = Math.sin(r); dy = -Math.cos(r)
+    ;[dx, dy] = haciaDondeMira(de)
   }
-  const n = Math.hypot(dx, dy) || 1, sep = 11 // justo delante de la ficha
-  return { ...d, elements: [...d.elements, createElement('balon', clampPct(de.x + (dx / n) * sep / ux), clampPct(de.y + (dy / n) * sep / uy))] }
+  const p = sitioBalon(d, de, dx, dy)
+  return { ...d, elements: [...d.elements, createElement('balon', p.x, p.y)] }
 }
+
+/** Flechas que se dejan en un dibujo de la IA: el campograma tiene que entenderse de un vistazo. */
+const MAX_FLECHAS = 3
 
 // Convierte el JSON crudo devuelto por la IA (sin ids, con datos potencialmente
 // incompletos) en un objeto de campograma válido para el editor.
@@ -181,7 +220,7 @@ export function sanitizeDiagramResult(raw, nombre) {
           x: clampPct(e.x),
           y: clampPct(e.y),
           color: COLOR_OPTIONS.includes(e.color) ? e.color : markerMeta(e.type).defaultColor,
-          label: typeof e.label === 'string' ? e.label.slice(0, 24) : '',
+          label: e.type === 'texto' && typeof e.label === 'string' ? e.label.slice(0, 24) : '', // las fichas, sin números
           rotation: Number.isFinite(Number(e.rotation)) ? Number(e.rotation) : 0,
         }))
     : []
@@ -189,6 +228,7 @@ export function sanitizeDiagramResult(raw, nombre) {
   d.arrows = Array.isArray(raw.arrows)
     ? raw.arrows
         .filter((a) => a && ARROW_TYPES.some((t) => t.id === a.kind) && Array.isArray(a.points) && a.points.length >= 2)
+        .slice(0, MAX_FLECHAS)
         .map((a) => ({
           id: uid(),
           kind: a.kind,
@@ -212,7 +252,7 @@ export function sanitizeDiagramResult(raw, nombre) {
         }))
     : []
 
-  return conBalon(d, nombre || d.title)
+  return conBalon(separarBalones(d), nombre || d.title)
 }
 
 // Descripción del esquema JSON que debe devolver el modelo de IA, en español,
@@ -234,7 +274,7 @@ Debes responder ÚNICAMENTE con un objeto JSON válido (sin texto antes ni despu
       "x": number (0-100, posición horizontal porcentual sobre el espacio de trabajo visible),
       "y": number (0-100, posición vertical porcentual sobre el espacio de trabajo visible),
       "color": "naranja" | "azul" | "amarillo" | "negro" | "verde" | "rojo",
-      "label": "string corto opcional (número o inicial del jugador, o el texto si type es 'texto')",
+      "label": "string corto opcional (solo si type es 'texto'; los jugadores van sin números ni iniciales)",
       "rotation": number opcional en grados (0 = mirando hacia arriba), por defecto 0
     }
   ],
@@ -263,6 +303,7 @@ Reglas importantes:
 - Reparte los elementos de forma realista y sin solapamientos, como se dibujaría a mano en una pizarra táctica: como en las sesiones del club, el equipo propio en "naranja" y el rival/segundo equipo en "azul", salvo que el texto de la tarea indique otra cosa. Usa "amarillo" para comodines, "negro" para porteros y "verde" solo si hay un tercer equipo.
 - Dibuja SIEMPRE el balón ("balon") junto al jugador que lo tiene al empezar, y varios si la tarea usa varios (uno por rondo o por fila). Solo se omite en tareas físicas o de estiramientos sin balón.
 - Usa "porteria" para minigoles (tareas de espacio reducido, finalizaciones múltiples) y "porteriaGrande" para una portería reglamentaria completa (finalización real, portero incluido). Si la tarea usa varias porterías pequeñas a la vez, dibújalas todas.
+- Dibujo limpio: como máximo ${MAX_FLECHAS} flechas, solo las que explican la idea principal y la más importante primero; si la tarea se entiende sin flechas, ninguna. Sin números en los jugadores y sin textos salvo que sean imprescindibles.
 - Usa "pase" para líneas discontinuas de pase de balón, "movimiento" para desplazamientos de jugador sin balón, "conduccion" para conducción/regate con balón, y "tiro" para el remate a portería.
 - No inventes datos que no se puedan deducir; si la duración o los equipos no aparecen en el texto, deja esos campos como string vacío "".
 - Nunca devuelvas nada fuera del objeto JSON.

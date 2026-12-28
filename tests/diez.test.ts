@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { nuevaSesion, nuevaTarea, tareaEnSesion, validarCopia, type Sesion } from '../src/db'
 import { copiarSesion } from '../src/copias'
 import { archivosTareas, conCalma, docDeSesion, nombreClub } from '../src/exportar'
-import { aColoresClub, conBalon } from '../src/campograma/diagramModel.js'
+import { aColoresClub, balonEncima, conBalon, sanitizeDiagramResult } from '../src/campograma/diagramModel.js'
 import { carga, cargaPorSemana, historialAsistencia } from '../src/evolucion'
 import { planJuntar } from '../src/juntar'
 import { enlaceVideo, textoSesion } from '../src/plan'
@@ -47,8 +47,23 @@ it('pone un balón si falta, junto a quien lo juega', () => {
   const bal = (d: any, n?: string) => conBalon(d, n).elements.filter((e: any) => e.type === 'balon').map((e: any) => [e.x, e.y])
   expect(bal({ ...base, elements: [j(10, 10), j(50, 40, 90)] })).toEqual([[52.75, 40]])
   expect(bal({ ...base, elements: [j(10, 10), j(50, 40)], arrows: [{ kind: 'movimiento', points: [{ x: 50, y: 40 }, { x: 60, y: 40 }] }, { kind: 'pase', points: [{ x: 10, y: 10 }, { x: 10, y: 60 }] }] })).toEqual([[10, 15.5]])
+  // junto a la banda o con otra ficha delante, busca hueco sin salirse ni taparla
+  const [[bx, by]] = bal({ ...base, elements: [j(50, 1)] }); expect(by).toBeGreaterThanOrEqual(0); expect(Math.hypot((bx - 50) * 4, (by - 1) * 2)).toBeCloseTo(11)
+  expect(bal({ ...base, elements: [j(50, 50, 90), j(53, 50)] })[0][0]).not.toBeCloseTo(52.75)
   const ya = { ...base, elements: [j(1, 1), { type: 'balon', x: 5, y: 5 }] }; expect(conBalon(ya)).toBe(ya)
   expect(bal({ ...base, elements: [j(1, 1)] }, 'Vuelta a la calma')).toEqual([]); expect(bal({ ...base, elements: [] })).toEqual([])
+})
+it('saca el balón de debajo de la ficha y lo dibuja encima de todo', () => {
+  const ia = (b: any, arrows: any[] = []) => sanitizeDiagramResult({ half: 'completa', arrows, elements: [b, { type: 'jugador', x: 50, y: 50, rotation: 90 }] }).elements.find((e: any) => e.type === 'balon')
+  expect(ia({ type: 'balon', x: 50, y: 50 })).toMatchObject({ x: 52.75, y: 50 })
+  expect(ia({ type: 'balon', x: 50, y: 50 }, [{ kind: 'pase', points: [{ x: 50, y: 50 }, { x: 20, y: 50 }] }])).toMatchObject({ x: 47.25, y: 50 })
+  expect(ia({ type: 'balon', x: 60, y: 50 })).toMatchObject({ x: 60, y: 50 })
+  expect(balonEncima([{ type: 'balon' }, { type: 'jugador' }]).map((e: any) => e.type)).toEqual(['jugador', 'balon'])
+})
+it('los dibujos de la IA salen limpios: sin números y con tres flechas como mucho', () => {
+  const f = { kind: 'pase', points: [{ x: 1, y: 1 }, { x: 9, y: 9 }] }
+  const d = sanitizeDiagramResult({ elements: [{ type: 'jugador', x: 5, y: 5, label: '7' }, { type: 'portero', x: 50, y: 5, label: '1' }, { type: 'texto', x: 9, y: 50, label: 'Zona' }], arrows: Array(6).fill(f) })
+  expect(d.elements.map((e: any) => e.label)).toEqual(['', '', 'Zona', '']); expect(d.arrows).toHaveLength(3)
 })
 describe('series', () => {
   it('no cuenta descanso tras la última', () => { expect([segSeries(x), minSeries(x), textoSeries(x), minSeries({ n: 3, trabajo: 1.5, descanso: 0 })]).toEqual([900, 15, "4 × 3' (descanso 1')", 5]) })

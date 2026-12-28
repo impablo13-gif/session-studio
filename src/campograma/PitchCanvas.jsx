@@ -10,6 +10,7 @@ import {
   createArrow,
   createZone,
   arrowMeta,
+  balonEncima,
 } from './diagramModel.js'
 
 const ARROW_IDS = ARROW_TYPES.map((a) => a.id)
@@ -83,12 +84,6 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
   const isArrowTool = ARROW_IDS.includes(tool)
   const isZoneTool = tool === 'zona'
 
-  function nextLabelFor(type, color) {
-    if (type !== 'jugador' && type !== 'portero') return ''
-    const n = diagram.elements.filter((e) => e.type === type && e.color === color).length + 1
-    return String(n)
-  }
-
   function finishDraftArrow(points) {
     if (points.length >= 2) {
       const arrow = createArrow(draft.kind, points)
@@ -108,7 +103,6 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
     if (isMarkerTool) {
       const el = createElement(tool, pct.x, pct.y)
       el.color = activeColor
-      el.label = nextLabelFor(tool, activeColor)
       onChange({ elements: [...diagram.elements, el] })
       onSelectionChange({ kind: 'element', id: el.id })
       return
@@ -385,7 +379,7 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
         )}
 
         {/* elementos (jugadores, material) */}
-        {diagram.elements.map((el) => {
+        {balonEncima(diagram.elements).map((el) => {
           const p = toViewBoxPx(el)
           const selected = selection?.kind === 'element' && selection.id === el.id
           return (

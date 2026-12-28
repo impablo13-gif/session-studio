@@ -25,7 +25,7 @@ El texto que te pegue el entrenador puede venir en formatos distintos: una ficha
 2. Identifica el espacio de juego: pista completa, medio campo, o una zona reducida dentro de la pista (en ese caso, dibuja también la "zone").
 3. Identifica el material que se menciona (conos, vallas, escalera, maniquíes, minipuertas) y colócalo donde tenga sentido (delimitando el espacio, marcando una zona de recepción, etc.).
    - El balón es obligatorio: dibuja un "balon" junto a quien lo tiene al empezar (varios si la tarea usa varios). Solo se omite en tareas físicas o de estiramientos sin balón.
-4. Deduce las acciones principales (pases, desmarques, conducciones, remates) y represéntalas con flechas del tipo adecuado, sin saturar el dibujo: 3-6 flechas suelen bastar para transmitir la idea clave de la tarea, no hace falta dibujar cada posible combinación.
+4. Deduce las acciones principales (pases, desmarques, conducciones, remates) y represéntalas con flechas del tipo adecuado, sin saturar el dibujo: 3 flechas como máximo, solo las de la idea clave, y ninguna si se entiende sin ellas. No pongas números a los jugadores.
 5. Si la tarea tiene fases o su-fases (p.ej. "primero X, luego Y"), representa el momento más representativo o inicial de la tarea, no una secuencia completa de fotogramas.
 6. Rellena también título, duración, objetivo, descripción y equipos con lo que puedas extraer literalmente del texto (sin inventar), dejando en blanco lo que no aparezca.
 

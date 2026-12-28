@@ -35,7 +35,7 @@ SALIDA: SOLO JSON: {"parejas":[{"tarea":number,"id":string|null,"adaptacion":str
 const SIST_DIBUJAR = SISTEMA_ESQUEMA + `
 
 VARIAS TAREAS A LA VEZ: en esta petición recibes varias tareas numeradas y las fotos de la hoja original. Dibuja un campograma POR CADA UNA.
-- Si la hoja trae un dibujo de esa tarea, reprodúcelo: mismas posiciones, porterías y flechas, pasado a limpio.
+- Si la hoja trae un dibujo de esa tarea, reprodúcelo: mismas posiciones y porterías y sus flechas principales, pasado a limpio.
 - Si no lo trae, coloca una situación inicial creíble según la descripción.
 - El número de jugadores debe ser el de la tarea: un "4 vs 3" lleva 4 de un color y 3 de otro, más los porteros si los hay.
 SALIDA (sustituye a la forma anterior): SOLO JSON {"campogramas":[{"tarea":number,"esquema":{ objeto con la forma descrita arriba }}]}`

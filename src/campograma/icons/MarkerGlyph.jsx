@@ -80,7 +80,8 @@ export default function MarkerGlyph({ type, color, label }) {
     case 'conoPlano':
       return <ConeGlyph escala={.75} />
     case 'balon':
-      return <g><circle r={(BALON * PULGADA) / 2} fill="#ffffff" stroke="#000000" strokeWidth={1.5} /><circle r={1.4} fill="#000000" /></g>
+      // El círculo invisible agranda la zona para cogerlo con el dedo.
+      return <g><circle r={7} fill="transparent" />{club('balon', BALON, BALON)}</g>
     case 'valla':
       return <HurdleGlyph color={color} />
     case 'escalera':

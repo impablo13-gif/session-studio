@@ -2,7 +2,7 @@
 // copiadas de «SESIONES ENTRENAMIENTO/0. MODELO/Campograma.pptx». Cada elemento es un objeto suelto.
 import { aPistaClub, getCourtGeometry, LINEAS, PISTA_NOIA } from './courtGeometry.js'
 import { BALON, FICHAS, FICHA_DE, URLS as PIEZAS } from './fichas.js'
-import { COLORS } from './diagramModel.js'
+import { balonEncima, COLORS } from './diagramModel.js'
 import { aDataUrl } from './render'
 import pista from './club/pista.jpg'
 import noia from './assets/court-horizontal.jpg'
@@ -95,7 +95,7 @@ export function diapoClub(p: any, im: Imagenes, t: { titulo: string; diagrama?: 
     trazo(s, pts, { color: hex(a.color), width: a.kind === 'tiro' ? 2.25 : 1, dashType: a.kind === 'pase' ? 'dash' : 'solid', endArrowType: 'arrow' })
   }
   const giroBase = d.orientation === 'vertical' ? 90 : 0
-  for (const e of d.elements ?? []) {
+  for (const e of balonEncima(d.elements ?? [])) {
     const [cx, cy] = aDiapositiva(d, e.x, e.y), giro = (e.rotation || 0) + giroBase
     const pon = (k: Clave, w: number, h: number, ang = 0) => s.addImage({ data: im[k], x: cx - w / 2, y: cy - h / 2, w, h, rotate: ((Math.round(ang) % 360) + 360) % 360 })
     const forma = (shape: string, w: number, h: number, extra: Record<string, unknown>) => s.addShape(shape, { x: cx - w / 2, y: cy - h / 2, w, h, ...extra })
@@ -104,7 +104,7 @@ export function diapoClub(p: any, im: Imagenes, t: { titulo: string; diagrama?: 
       const f = ((FICHA_DE as Record<string, string>)[e.color] ?? 'rojo') as keyof typeof FICHAS, [w, h, mira] = FICHAS[f]
       pon(f, w, h, giro - mira)
       if (e.label) texto(e.label, .4, f === 'amarillo' ? '000000' : 'FFFFFF', 8)
-    } else if (e.type === 'balon') { forma('ellipse', BALON + .03, BALON + .03, { fill: { color: '1C1418' } }); s.addImage({ data: im.balon, x: cx - BALON / 2, y: cy - BALON / 2, w: BALON, h: BALON }) }
+    } else if (e.type === 'balon') pon('balon', BALON, BALON)
     else if (e.type === 'cono') pon('cono', .13, .158)
     else if (e.type === 'conoPlano') pon('cono', .1, .12)
     else if (e.type === 'porteriaGrande') pon('porteria', .394, .889, giro)
