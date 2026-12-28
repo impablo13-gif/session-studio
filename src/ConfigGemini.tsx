@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { borrarKey, formatoValido, getKey, getModelo, IAError, recordarClave, setRecordarClave, listarModelos, setKey, setModelo } from './ia/gemini'
+import { borrarKey, formatoValido, getKey, getModelo, IAError, recordarClave, setRecordarClave, listarModelos, modeloRecomendado, setKey, setModelo } from './ia/gemini'
 
 export default function ConfigGemini() {
   const [key, setK] = useState(getKey()); const [ver, setVer] = useState(false)
@@ -8,11 +8,11 @@ export default function ConfigGemini() {
   const guardado = !!getKey()
   const [rec, setRec] = useState(recordarClave())
   const probar = async () => {
-    if (!formatoValido(key)) { setEstado('error'); return setMsg('Formato no válido: las claves de Gemini empiezan por "AIza" y tienen unos 39 caracteres.') }
+    if (!formatoValido(key)) { setEstado('error'); return setMsg('Eso no parece una clave: cópiala entera desde Google AI Studio, sin espacios.') }
     setEstado('probando'); setMsg('')
     try {
       const ms = await listarModelos(key.trim()); setKey(key); setModelos(ms)
-      const elegido = ms.includes(modelo) ? modelo : ms.find(m => /flash/.test(m) && !/lite|preview|exp/.test(m)) ?? ms[0]
+      const elegido = ms.includes(modelo) ? modelo : modeloRecomendado(ms)
       if (!elegido) throw new IAError('La clave funciona pero no hay modelos de texto disponibles.', 'respuesta')
       setM(elegido); setModelo(elegido); setEstado('ok'); setMsg(`Conectado. ${ms.length} modelos disponibles.`)
     } catch (e: any) { setEstado('error'); setMsg(e.message) }
@@ -22,7 +22,7 @@ export default function ConfigGemini() {
   return (
     <section className="space-y-3"><h2 className="font-semibold">Inteligencia artificial · Gemini API <span className={'ml-2 text-sm font-normal ' + tag[1]}>● {tag[0]}</span></h2>
       <label className="block text-sm">Clave de API
-        <div className="mt-1 flex gap-2"><input className="input font-mono" type={ver ? 'text' : 'password'} autoComplete="off" spellCheck={false} placeholder="AIza…" value={key} onChange={e => setK(e.target.value)} />
+        <div className="mt-1 flex gap-2"><input className="input font-mono" type={ver ? 'text' : 'password'} autoComplete="off" spellCheck={false} placeholder="Pega aquí la clave" value={key} onChange={e => setK(e.target.value)} />
           <button className="btn" onClick={() => setVer(!ver)}>{ver ? 'Ocultar' : 'Mostrar'}</button></div></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rec} onChange={e => { setRec(e.target.checked); setRecordarClave(e.target.checked) }} />Recordar la clave en este equipo (si no, se olvida al cerrar la pestaña)</label>
       <div className="flex flex-wrap items-end gap-2">

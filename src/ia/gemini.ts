@@ -10,7 +10,10 @@ export const setKey = (k: string) => { sessionStorage.setItem(K, k.trim()); reco
 export const borrarKey = () => { sessionStorage.removeItem(K); localStorage.removeItem(K); localStorage.removeItem(M) }
 export const getModelo = () => localStorage.getItem(M) ?? ''
 export const setModelo = (m: string) => localStorage.setItem(M, m)
-export const formatoValido = (k: string) => /^AIza[0-9A-Za-z_-]{30,}$/.test(k.trim())
+// Sin exigir prefijo: Google cambió el tipo de clave en 2026 y «AIza…» ya no vale para las nuevas. La validez real la dice Google.
+export const formatoValido = (k: string) => /^[\w.-]{20,}$/.test(k.trim())
+/** El Flash estable más reciente; `ms` viene ordenado de menor a mayor versión. */
+export const modeloRecomendado = (ms: string[]) => ms.filter(m => /^gemini-[\d.]+-flash$/.test(m)).at(-1) ?? ms.find(m => /flash/.test(m) && !/lite|preview|exp/.test(m)) ?? ms[0]
 
 export class IAError extends Error { constructor(msg: string, public codigo: 'clave' | 'cuota' | 'red' | 'servidor' | 'respuesta' | 'tiempo' | 'config') { super(msg) } }
 async function http(path: string, key: string, init?: RequestInit, ms = 90000) {
@@ -20,7 +23,7 @@ async function http(path: string, key: string, init?: RequestInit, ms = 90000) {
     if (r.ok) return r.json()
     const body = await r.json().catch(() => ({})); const det = body?.error?.message ?? ''
     if (r.status === 400 && /API key/i.test(det)) throw new IAError('La clave no es válida.', 'clave')
-    if (r.status === 401 || r.status === 403) throw new IAError('Clave rechazada o sin permiso para este modelo (' + r.status + ').', 'clave')
+    if (r.status === 401 || r.status === 403) throw new IAError('Clave rechazada o sin permiso para este modelo (' + r.status + '). Si la acabas de crear, espera un minuto y prueba otra vez.', 'clave')
     if (r.status === 429) throw new IAError('Límite de uso alcanzado (429). Espera un poco o elige otro modelo; las cuotas dependen del modelo y de tu proyecto.', 'cuota')
     if (r.status >= 500) throw new IAError('Gemini no está disponible ahora mismo (' + r.status + '). Inténtalo de nuevo.', 'servidor')
     throw new IAError(`Error ${r.status}: ${det.slice(0, 200)}`, 'respuesta')
