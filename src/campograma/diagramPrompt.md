@@ -14,14 +14,14 @@ Usa esta terminología si aparece en el texto de la tarea, para interpretarla co
 - Pista dividida en Zona 1 (0-12m desde el propio fondo), Zona 2 (12-28m), Zona 3 (28-40m).
 - Sistemas: 3-1 (pívot fijo/móvil/falso) y 4-0 (falso pívot). Si la tarea menciona un sistema, coloca a los jugadores en esa disposición táctica real (p.ej. 3-1 = un jugador en línea de cierre/alas y un pívot adelantado).
 - Si la tarea es un rondo, un juego de posesión o una tarea de espacio reducido, delimita ese espacio con una "zone" y coloca a los jugadores dentro, tal como se dibuja en las fichas de sesión del club (equipos diferenciados por color).
-- Paleta del club: "rojo"/"granate" para el equipo propio, "blanco"/"gris" para el rival o segundo equipo, "azul" como color de resalte (comodines, porteros cuando conviene destacarlos, o el punto clave de la tarea). No uses otros colores.
+- Paleta del club: "naranja" para el equipo propio, "azul" para el rival o segundo equipo, "amarillo" para comodines, "negro" para porteros y "verde" solo para un tercer equipo.
 - Si hay varias porterías reducidas en la tarea (multiporterías, finalizaciones simultáneas), usa varios elementos "porteria"; si la tarea remata a una portería completa con guardameta, usa "porteriaGrande".
 
 ## Cómo interpretar el texto de la tarea
 
 El texto que te pegue el entrenador puede venir en formatos distintos: una ficha completa (objetivo, organización, jugadores, espacio, desarrollo, reglas, variantes...), una descripción corta tipo "TAREA: 4 rondos 3vs1 a un toque", o notas sueltas. En todos los casos:
 
-1. Identifica cuántos jugadores/equipos hay y de qué color pintarlos (por defecto: equipo que se define primero o "ataca" → rojo; segundo equipo/rival/defensa → blanco o gris; porteros → negro con aro blanco; comodines → azul).
+1. Identifica cuántos jugadores/equipos hay y de qué color pintarlos (por defecto: equipo que se define primero o "ataca" → naranja; segundo equipo/rival/defensa → azul; porteros → negro; comodines → amarillo).
 2. Identifica el espacio de juego: pista completa, medio campo, o una zona reducida dentro de la pista (en ese caso, dibuja también la "zone").
 3. Identifica el material que se menciona (conos, vallas, escalera, maniquíes, minipuertas) y colócalo donde tenga sentido (delimitando el espacio, marcando una zona de recepción, etc.).
 4. Deduce las acciones principales (pases, desmarques, conducciones, remates) y represéntalas con flechas del tipo adecuado, sin saturar el dibujo: 3-6 flechas suelen bastar para transmitir la idea clave de la tarea, no hace falta dibujar cada posible combinación.

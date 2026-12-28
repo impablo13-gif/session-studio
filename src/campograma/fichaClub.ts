@@ -3,7 +3,7 @@
 import JSZip from 'jszip'
 
 export interface TareaFicha { parte: string; min: number | null; nombre: string; texto: string; objetivos: string; imagen?: { url: string; w: number; h: number } }
-export interface Cabecera { nombre: string; fecha: string; hora: string; lugar: string; jugadores: string; cargas: string; objetivo: string; observaciones: string }
+export interface Cabecera { nombre: string; fecha: string; hora: string; lugar: string; jugadores: string }
 
 const E = 12700 // EMU por punto
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -24,10 +24,10 @@ export async function hojaClub(plantilla: ArrayBuffer | Uint8Array, tareas: Tare
   let y = 0, parte: string | null = null, medios = 0
   const nueva = () => { paginas.push({ cuerpo: [], rels: [] }); return paginas.at(-1)! }
 
-  if (cabecera) {
+  if (cabecera) { // como en las sesiones del club: equipos, lesionados y cargas se dejan en blanco para rellenar a mano
     let c = cab
     const h = cabecera
-    for (const [k, v] of [['SESION', h.nombre.toUpperCase()], ['LUGAR', h.lugar], ['HORA', h.hora], ['FECHA', h.fecha], ['JUGADORES', h.jugadores], ['LESIONADOS', 'LESIONADOS: '], ['CARGAS', `GESTIÓN CARGAS: ${h.cargas}`], ['OBJ1', h.objetivo], ['OBJ2', h.observaciones]])
+    for (const [k, v] of [['SESION', h.nombre.toUpperCase()], ['LUGAR', h.lugar], ['HORA', h.hora], ['FECHA', h.fecha], ['JUGADORES', h.jugadores], ['LESIONADOS', 'LESIONADOS: '], ['CARGAS', 'GESTIÓN CARGAS: '], ['OBJ1', ''], ['OBJ2', '']])
       c = rellenar(c, k, v.replace(/\n/g, ' '))
     nueva().cuerpo.push(c); y = 125
   }

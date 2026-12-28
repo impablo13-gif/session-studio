@@ -6,7 +6,7 @@ import { hoyISO } from './fecha'
 
 export interface Item { hora?: string; nota?: string; n: number; nombre: string; min: number | null; espacio: string; texto: string; objetivos: string; adaptacion: string; img: string | null; campo?: any }
 export interface DBloque { hora?: string; nombre: string; min: number; objetivo: string; obs: string; tareas: Item[] }
-export interface Doc { titulo: string; meta: [string, string][]; parrafos: [string, string][]; bloques: DBloque[]; sesion?: { nombre: string; fecha: string; hora: string; lugar: string; jugadores: string; cargas: string; objetivo: string; observaciones: string } }
+export interface Doc { titulo: string; meta: [string, string][]; parrafos: [string, string][]; bloques: DBloque[]; sesion?: { nombre: string; fecha: string; hora: string; lugar: string; jugadores: string } }
 export type Formato = 'pdf' | 'xlsx' | 'pptx' | 'png' | 'campo' | 'ficha' | 'sesion' | 'pack' // pack: hoja de sesión + carpeta (ZIP) con una hoja de tarea por archivo
 
 const sum = (ts: { duracionMin: number | null }[]) => ts.reduce((a, t) => a + (t.duracionMin ?? 0), 0)
@@ -19,8 +19,8 @@ export function docDeSesion(s: Sesion, plantel: Jugador[] = []): Doc {
   const total = s.bloques.reduce((a, b) => a + sum(b.tareas), 0)
   return {
     titulo: s.nombre || 'Sesión',
-    sesion: { nombre: s.nombre || 'Sesión', fecha: s.fecha.split('-').reverse().join('/'), hora: s.horaInicio ?? '', lugar: s.lugar ?? '', cargas: s.intensidad ?? '', objetivo: s.objetivoPrincipal, observaciones: [s.observaciones, materialDe(s) && `Material: ${materialDe(s)}`].filter(Boolean).join(' · '),
-      jugadores: s.jugadores != null ? `Jugadores disponibles: ${s.jugadores}${s.porteros != null ? ` + ${s.porteros}` : ''}` : '' },
+    sesion: { nombre: s.nombre || 'Sesión', fecha: s.fecha.split('-').reverse().join('/'), hora: s.horaInicio ?? '', lugar: s.lugar ?? '',
+      jugadores: `Jugadores disponibles: ${s.jugadores ?? ''}${s.jugadores != null && s.porteros != null ? ` + ${s.porteros}` : ''}` },
     meta: ([['Temporada', s.temporada], ['Fecha', s.fecha], ['Día', s.dia ?? ''], ['Equipo', s.equipo], ['Categoría', s.categoria], ['Microciclo', s.microciclo], ['Lugar', s.lugar ?? ''], ['Jugadores', s.jugadores != null ? String(s.jugadores) : ''], ['Porteros', s.porteros != null ? String(s.porteros) : ''], ['Intensidad', s.intensidad ?? ''], ['Hora', s.horaInicio ?? ''], ['Entrenadores', s.entrenadores ?? ''], ['Duración', `${total} min${s.duracionPrevista ? ` (prevista ${s.duracionPrevista})` : ''}`]] as [string, string][]).filter(m => m[1]),
     parrafos: ([['Objetivo principal', s.objetivoPrincipal], ['Justificación metodológica', s.justificacion ?? ''], ['Material', materialDe(s)], ['Observaciones', s.observaciones], ['Asistentes', nombres(s.asistencia)], ['Equipos', (s.equipos ?? []).map((e, i) => `${i + 1}) ${nombres(e)}`).filter(x => x.length > 3).join('  ')], ['Después de entrenar', s.balance ?? '']] as [string, string][]).filter(p => p[1]),
     bloques: s.bloques.map(b => ({
@@ -42,6 +42,28 @@ export const OPC_DEF: Opciones = { esquemas: true, observaciones: true, notas: t
 export function aplicarOpciones(d: Doc, o: Opciones): Doc {
   return { ...d, parrafos: d.parrafos.filter(([k]) => (k === 'Asistentes' || k === 'Equipos' ? o.nombres : k === 'Observaciones' ? o.observaciones : k === 'Después de entrenar' ? o.notas : true)),
     bloques: d.bloques.map(b => ({ ...b, hora: o.horas ? b.hora : undefined, obs: o.observaciones ? b.obs : '', tareas: b.tareas.map(t => ({ ...t, hora: o.horas ? t.hora : undefined, img: o.esquemas ? t.img : null, adaptacion: o.notas ? t.adaptacion : '', nota: o.notas ? t.nota : undefined })) })) }
+}
+/** La vuelta a la calma de las sesiones del club (misma tarea y dibujo que en la biblioteca). */
+const CALMA: Item = { n: 1, nombre: 'Vuelta a la calma', min: 8, espacio: '', texto: 'Estiramientos balísticos\nMovilidad de cadera\nCore\nFoam roller', objetivos: 'recuperación y relajación post-esfuerzo.', adaptacion: '', img: './img-tareas/5f7e026eb63f.png' }
+/** Añade la vuelta a la calma si la sesión no trae ya una. */
+export function conCalma(d: Doc): Doc {
+  const es = (x: { nombre: string }) => /calma/i.test(x.nombre)
+  if (d.bloques.some(b => b.tareas.some(t => es(b) || es(t)))) return d
+  const vacio = d.bloques.find(es)
+  const bloque = { ...(vacio ?? { nombre: 'Vuelta a la calma', objetivo: '', obs: '' }), min: CALMA.min!, tareas: [CALMA] }
+  return { ...d, bloques: [...d.bloques.filter(b => b !== vacio), bloque] }
+}
+/** Redibuja en naranja y azul los campogramas hechos en la app. No toca los sacados de las sesiones ni las tareas cuyo texto nombra esos colores. */
+async function conColoresClub(d: Doc): Promise<Doc> {
+  const { aColoresClub } = await import('./campograma/diagramModel.js')
+  const tarea = async (t: Item): Promise<Item> => {
+    if (!t.campo?.elements || t.campo.detectado || /\b(roj|granate|blanc|gris)/i.test([t.nombre, t.texto, t.objetivos, t.adaptacion].join(' '))) return t
+    const campo = aColoresClub(t.campo); if (campo === t.campo) return t
+    try { return { ...t, campo, img: t.img && await (await import('./campograma/raster')).rasterizarDiagrama(campo) } } catch { return t } // sin redibujar, sale el esquema original
+  }
+  const bloques: DBloque[] = []
+  for (const b of d.bloques) { const tareas: Item[] = []; for (const t of b.tareas) tareas.push(await tarea(t)); bloques.push({ ...b, tareas }) }
+  return { ...d, bloques }
 }
 const slug = (s: string) => (s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'documento')
 export function descargar(blob: Blob, nombre: string) {
@@ -228,7 +250,8 @@ async function png(d: Doc, imgs: Map<string, Img>, m: MarcaImg): Promise<Blob> {
 
 /** Genera el archivo sin descargarlo (para la vista previa). */
 export async function generar(d0: Doc, f: Formato, o: Opciones = OPC_DEF): Promise<{ blob: Blob; nombre: string; doc: Doc; extra?: { blob: Blob; nombre: string } }> {
-  const d = aplicarOpciones(d0, f === 'campo' || f === 'ficha' || f === 'sesion' || f === 'pack' ? OPC_DEF : o)
+  const base = aplicarOpciones(f === 'sesion' || f === 'pack' ? conCalma(d0) : d0, f === 'campo' || f === 'ficha' || f === 'sesion' || f === 'pack' ? OPC_DEF : o)
+  const d = f === 'xlsx' ? base : await conColoresClub(base)
   const imgs = f === 'xlsx' ? new Map<string, Img>() : await cargarImagenes(d), m = await cargarMarca()
   const blob = f === 'pdf' ? await pdf(d, imgs, m) : f === 'xlsx' ? await xlsx(d, m) : f === 'pptx' ? await pptx(d, imgs, m) : f === 'campo' ? await campo(d, imgs) : f === 'ficha' ? await hoja(d, imgs, false) : f === 'sesion' || f === 'pack' ? await hoja(d, imgs, true) : await png(d, imgs, m)
   const extra = f === 'pack' ? { blob: await carpetaTareas(d, imgs), nombre: `${slug(d.titulo)}-tareas.zip` } : undefined

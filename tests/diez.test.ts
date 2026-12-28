@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { nuevaSesion, nuevaTarea, tareaEnSesion, validarCopia, type Sesion } from '../src/db'
 import { copiarSesion } from '../src/copias'
-import { archivosTareas, docDeSesion } from '../src/exportar'
+import { archivosTareas, conCalma, docDeSesion } from '../src/exportar'
+import { aColoresClub } from '../src/campograma/diagramModel.js'
 import { carga, cargaPorSemana, historialAsistencia } from '../src/evolucion'
 import { planJuntar } from '../src/juntar'
 import { enlaceVideo, textoSesion } from '../src/plan'
@@ -19,6 +20,17 @@ it('la carpeta lleva un archivo por tarea, en orden y sin pisarse aunque se llam
   const s = con('2026-12-01', [10, 10]); s.bloques[0].tareas = [tareaEnSesion(nuevaTarea({ nombre: 'Rondo 4/2: ¡presión!' }))]
   const a = archivosTareas(docDeSesion(s))
   expect(a.map(x => x.nombre)).toEqual(['01-rondo-4-2-presion.pptx', '02-t10.pptx', '03-t10.pptx']); expect(a.map(x => x.doc.bloques.flatMap(b => b.tareas).length)).toEqual([1, 1, 1])
+})
+it('la hoja añade la vuelta a la calma solo si la sesión no la trae', () => {
+  const s = con('2026-12-01', [10]), d = conCalma(docDeSesion(s))
+  expect(d.bloques.map(b => b.tareas.length)).toEqual([0, 1, 1]); expect(d.bloques[2].tareas[0].nombre).toBe('Vuelta a la calma')
+  expect(conCalma(d)).toBe(d); expect(conCalma({ ...d, bloques: d.bloques.slice(0, 2) }).bloques).toHaveLength(3)
+})
+it('los jugadores pasan a naranja y azul sin juntar equipos', () => {
+  const c = (...cs: string[]) => aColoresClub({ elements: cs.map(color => ({ type: 'jugador', color })) }).elements.map((e: any) => e.color)
+  expect(c('rojo', 'blanco', 'azul', 'negro')).toEqual(['naranja', 'azul', 'amarillo', 'negro']); expect(c('rojo', 'azul')).toEqual(['naranja', 'azul'])
+  expect(c('rojo', 'granate', 'gris')).toEqual(['naranja', 'rojo', 'azul']); expect(c('rojo', 'naranja', 'azul')).toEqual(['rojo', 'naranja', 'azul'])
+  const todos = ['rojo', 'granate', 'blanco', 'gris', 'azul', 'negro']; expect(new Set(c(...todos)).size).toBe(6)
 })
 describe('series', () => {
   it('no cuenta descanso tras la última', () => { expect([segSeries(x), minSeries(x), textoSeries(x), minSeries({ n: 3, trabajo: 1.5, descanso: 0 })]).toEqual([900, 15, "4 × 3' (descanso 1')", 5]) })

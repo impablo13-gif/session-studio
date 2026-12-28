@@ -26,7 +26,7 @@ export const SWATCHES = ['rojo', 'naranja', 'azul', 'negro', 'amarillo', 'verde'
 
 // Tipos de marcador (jugadores, material). "team" solo aplica a jugador/portero.
 export const MARKER_TYPES = [
-  { id: 'jugador', label: 'Jugador', defaultColor: 'rojo', hasLabel: true },
+  { id: 'jugador', label: 'Jugador', defaultColor: 'naranja', hasLabel: true },
   { id: 'portero', label: 'Portero', defaultColor: 'negro', hasLabel: true },
   { id: 'cono', label: 'Cono alto', defaultColor: 'rojo', hasLabel: false },
   { id: 'conoPlano', label: 'Cono plano / pica', defaultColor: 'granate', hasLabel: false },
@@ -117,6 +117,25 @@ function clampPct(n) {
   return Math.max(0, Math.min(100, v))
 }
 
+/** Jugadores en naranja y azul, como en las sesiones del club. Convierte los dibujos hechos con la paleta anterior
+ *  (propio rojo/granate, rival blanco/gris, comodín azul) sin juntar nunca dos equipos en un color. */
+export function aColoresClub(d) {
+  const esJugador = (e) => e.type === 'jugador' || e.type === 'portero'
+  const hay = new Set(d.elements.filter(esJugador).map((e) => e.color))
+  const nuevo = {}
+  const pasar = (de, ...a) => {
+    if (!hay.has(de)) return
+    const libre = a.find((c) => !Object.values(nuevo).includes(c) && (!hay.has(c) || nuevo[c]))
+    if (libre) nuevo[de] = libre
+  }
+  if (hay.has('blanco') || hay.has('gris')) pasar('azul', 'amarillo', 'verde')
+  pasar('rojo', 'naranja')
+  pasar('granate', 'naranja', 'rojo')
+  pasar('blanco', 'azul', 'amarillo')
+  pasar('gris', 'azul', 'verde')
+  return Object.keys(nuevo).length ? { ...d, elements: d.elements.map((e) => (esJugador(e) && nuevo[e.color] ? { ...e, color: nuevo[e.color] } : e)) } : d
+}
+
 // Convierte el JSON crudo devuelto por la IA (sin ids, con datos potencialmente
 // incompletos) en un objeto de campograma válido para el editor.
 export function sanitizeDiagramResult(raw) {
@@ -192,7 +211,7 @@ Debes responder ÚNICAMENTE con un objeto JSON válido (sin texto antes ni despu
       "type": "jugador" | "portero" | "cono" | "conoPlano" | "balon" | "valla" | "escalera" | "maniqui" | "porteria" | "porteriaGrande" | "texto",
       "x": number (0-100, posición horizontal porcentual sobre el espacio de trabajo visible),
       "y": number (0-100, posición vertical porcentual sobre el espacio de trabajo visible),
-      "color": "rojo" | "granate" | "blanco" | "gris" | "azul" | "negro",
+      "color": "naranja" | "azul" | "amarillo" | "negro" | "verde" | "rojo",
       "label": "string corto opcional (número o inicial del jugador, o el texto si type es 'texto')",
       "rotation": number opcional en grados (0 = mirando hacia arriba), por defecto 0
     }
@@ -200,7 +219,7 @@ Debes responder ÚNICAMENTE con un objeto JSON válido (sin texto antes ni despu
   "arrows": [
     {
       "kind": "movimiento" | "pase" | "conduccion" | "tiro",
-      "color": "rojo" | "granate" | "blanco" | "gris" | "azul" | "negro" (opcional, si no se indica se usa el color por defecto del tipo),
+      "color": "naranja" | "azul" | "amarillo" | "negro" | "verde" | "rojo" (opcional, si no se indica se usa el color por defecto del tipo),
       "points": [ { "x": number (0-100), "y": number (0-100) }, ... al menos 2 puntos ]
     }
   ],
@@ -210,7 +229,7 @@ Debes responder ÚNICAMENTE con un objeto JSON válido (sin texto antes ni despu
       "y": number (0-100, esquina superior-izquierda),
       "w": number (ancho en % del espacio de trabajo),
       "h": number (alto en % del espacio de trabajo),
-      "color": "rojo" | "granate" | "blanco" | "gris" | "azul" | "negro",
+      "color": "naranja" | "azul" | "amarillo" | "negro" | "verde" | "rojo",
       "label": "string corto opcional"
     }
   ]
@@ -219,7 +238,7 @@ Debes responder ÚNICAMENTE con un objeto JSON válido (sin texto antes ni despu
 Reglas importantes:
 - "half" indica si la tarea usa la pista completa o solo un medio campo (útil en tareas de espacio reducido); si usas "izquierda" o "derecha", coloca los elementos dentro del rango 0-100 igualmente (el editor ya recorta la vista a ese medio campo, tú sigues describiendo posiciones relativas al espacio de trabajo visible).
 - Si la tarea es de espacio reducido dentro de la pista completa (p.ej. un rondo en una zona concreta), dibuja además una "zone" semitransparente delimitando ese espacio y coloca los jugadores dentro.
-- Reparte los elementos de forma realista y sin solapamientos, como se dibujaría a mano en una pizarra táctica: normalmente el equipo propio en "rojo" (o "granate" para diferenciar un segundo grupo propio) y el rival/segundo equipo en "blanco" o "gris", salvo que el texto de la tarea indique otra cosa. Reserva "azul" como color de resalte (comodines, porteros cuando quieras destacarlos, o el elemento clave de la tarea).
+- Reparte los elementos de forma realista y sin solapamientos, como se dibujaría a mano en una pizarra táctica: como en las sesiones del club, el equipo propio en "naranja" y el rival/segundo equipo en "azul", salvo que el texto de la tarea indique otra cosa. Usa "amarillo" para comodines, "negro" para porteros y "verde" solo si hay un tercer equipo.
 - Usa "porteria" para minigoles (tareas de espacio reducido, finalizaciones múltiples) y "porteriaGrande" para una portería reglamentaria completa (finalización real, portero incluido). Si la tarea usa varias porterías pequeñas a la vez, dibújalas todas.
 - Usa "pase" para líneas discontinuas de pase de balón, "movimiento" para desplazamientos de jugador sin balón, "conduccion" para conducción/regate con balón, y "tiro" para el remate a portería.
 - No inventes datos que no se puedan deducir; si la duración o los equipos no aparecen en el texto, deja esos campos como string vacío "".

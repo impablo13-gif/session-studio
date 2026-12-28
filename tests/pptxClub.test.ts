@@ -50,7 +50,7 @@ test('las hojas del club salen de sus plantillas, con cada tarea agrupada y su c
   const img = { url: 'data:image/png;base64,' + readFileSync(process.env.IMG ?? 'src/campograma/club/balon.png').toString('base64'), w: 393, h: 207 }
   const t = (parte: string, nombre: string, imagen?: typeof img) => ({ parte, nombre, min: 12, texto: 'Juego libre & <dos> toques.\nSegunda línea.', objetivos: 'defensa de conexiones', imagen })
   const tareas = [t('Calentamiento', 'Rondo', img), ...[1, 2, 3, 4, 5].map(i => t('Parte principal', `3 vs 3 (${i})`, i === 5 ? undefined : img))]
-  const cab = { nombre: 'Sesión 12', fecha: '21/12/2026', hora: '10:30', lugar: 'Agustín Mouris', jugadores: 'Jugadores disponibles: 11 + 3', cargas: 'media', objetivo: 'Salida de presión', observaciones: '' }
+  const cab = { nombre: 'Sesión 12', fecha: '21/12/2026', hora: '10:30', lugar: 'Agustín Mouris', jugadores: 'Jugadores disponibles: 11 + 3' }
   for (const [plantilla, c, paginas, salida] of [['hoja-tarea', undefined, 6, process.env.HT], ['hoja-sesion', cab, 3, process.env.HS]] as const) {
     const r = await hojaClub(readFileSync(`src/campograma/club/${plantilla}.pptx`), tareas, pista, c)
     expect(r.paginas).toBe(paginas)
