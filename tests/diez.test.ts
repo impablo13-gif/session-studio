@@ -3,7 +3,7 @@ import { nuevaSesion, nuevaTarea, tareaEnSesion, validarCopia, type Sesion } fro
 import { copiarSesion } from '../src/copias'
 import { archivosTareas, conCalma, docDeSesion, nombreClub } from '../src/exportar'
 import { aUnidades, cambiarEspacio, porteriasPista, seVe } from '../src/campograma/courtGeometry.js'
-import { aColoresClub, balonEncima, conBalon, sanitizeDiagramResult } from '../src/campograma/diagramModel.js'
+import { aColoresClub, balonEncima, rotulosPedidos, conBalon, sanitizeDiagramResult } from '../src/campograma/diagramModel.js'
 import { carga, cargaPorSemana, historialAsistencia } from '../src/evolucion'
 import { planJuntar } from '../src/juntar'
 import { enlaceVideo, textoSesion } from '../src/plan'
@@ -41,6 +41,7 @@ it('los jugadores pasan a naranja y azul sin juntar equipos', () => {
   const c = (...cs: string[]) => aColoresClub({ elements: cs.map(color => ({ type: 'jugador', color })) }).elements.map((e: any) => e.color)
   expect(c('rojo', 'blanco', 'azul', 'negro')).toEqual(['naranja', 'azul', 'amarillo', 'negro']); expect(c('rojo', 'azul')).toEqual(['naranja', 'azul'])
   expect(c('rojo', 'granate', 'gris')).toEqual(['naranja', 'rojo', 'azul']); expect(c('rojo', 'naranja', 'azul')).toEqual(['rojo', 'naranja', 'azul'])
+  expect(aColoresClub({ elements: [{ type: 'portero', color: 'negro' }, { type: 'jugador', color: 'verde' }] }).elements.map((e: any) => e.color)).toEqual(['amarillo', 'verde'])
   const todos = ['rojo', 'granate', 'blanco', 'gris', 'azul', 'negro']; expect(new Set(c(...todos)).size).toBe(6)
 })
 it('pone un balón si falta, junto a quien lo juega', () => {
@@ -70,10 +71,22 @@ it('la IA: portero en su portería, sin porterías repetidas y todos mirando al 
   for (const [half, orientation, px, py] of [['izquierda', 'horizontal', 10, 50], ['derecha', 'horizontal', 90, 50], ['derecha', 'vertical', 50, 10], ['izquierda', 'vertical', 50, 90]] as const) {
     const d = sanitizeDiagramResult({ half, orientation, arrows: [], elements: [{ type: 'porteriaGrande', x: px, y: py }, { type: 'portero', x: px, y: py, color: 'azul' }, { type: 'jugador', x: 50, y: 50, color: 'azul' }, { type: 'balon', x: 54, y: 54 }] })
     const de = (t: string) => d.elements.find((e: any) => e.type === t), u = (e: any) => aUnidades(d, e), p = de('portero'), [m] = porteriasPista(d), b = u(de('balon'))
-    expect(de('porteriaGrande')).toBeUndefined(); expect(p.color).toBe('negro')
+    expect(de('porteriaGrande')).toBeUndefined(); expect(p.color).toBe('verde')
     expect(Math.hypot(u(p).x - m.x, u(p).y - m.y)).toBeCloseTo(13); expect((u(p).x - m.x) * m.dx + (u(p).y - m.y) * m.dy).toBeGreaterThan(5)
     for (const e of [p, de('jugador')]) { const a = e.rotation * Math.PI / 180, l = Math.hypot(b.x - u(e).x, b.y - u(e).y); expect((Math.sin(a) * (b.x - u(e).x) - Math.cos(a) * (b.y - u(e).y)) / l).toBeGreaterThan(.99) }
   }
+})
+it('prompt maestro: rótulos solo si se piden, portero adelantado y porterías reales se respetan', () => {
+  const dib = (texto: string, elements: any[], arrows: any[] = []) => sanitizeDiagramResult({ half: 'completa', arrows, elements }, 'Tarea', texto).elements
+  const seis = [{ type: 'jugador', x: 50, y: 50, label: '6' }, { type: 'jugador', x: 30, y: 50, label: '1' }]
+  const rot = (t: string) => dib(t, seis).filter((e: any) => e.type === 'jugador').map((e: any) => e.label)
+  expect(rot('3 contra 2. El jugador 1 pasa al pívot')).toEqual(['', '']); expect(rot('Pon un 6 solo al pívot')).toEqual(['6', '']); expect(rot('Numera a los jugadores')).toEqual(['6', '1'])
+  for (const t of ['No pongas números', 'sin dorsales', 'Juego con números impares', 'pon un 3 contra 2']) expect(rotulosPedidos(t)('3')).toBe(false)
+  const p = dib('', [{ type: 'portero', x: 22, y: 50 }, { type: 'jugador', x: 60, y: 50 }]).find((e: any) => e.type === 'portero'); expect(p.x).toBe(22) // adelantado a propósito
+  const g = (texto: string, x: number) => dib(texto, [{ type: 'porteriaGrande', x, y: 50, rotation: 0 }, { type: 'jugador', x: 60, y: 50 }]).filter((e: any) => e.type === 'porteriaGrande').length
+  expect([g('', 4), g('porterías portátiles', 4), g('', 12), g('dos porterías portátiles', 12), g('', 30)]).toEqual([0, 0, 0, 1, 1])
+  const mini = (rotation?: number, arrows: any[] = []) => { const e = dib('', [{ type: 'porteria', x: 50, y: 50, rotation }, { type: 'jugador', x: 80, y: 50 }], arrows).find((e: any) => e.type === 'porteria'); expect(e).not.toHaveProperty('giroDado'); return e.rotation }
+  expect(mini()).toBe(0); expect(mini(180)).toBe(180); expect(mini(180, [{ kind: 'tiro', points: [{ x: 80, y: 50 }, { x: 52, y: 50 }] }])).toBe(0)
 })
 it('cambiar de espacio u orientación no mueve las piezas de su sitio en la pista', () => {
   const d = { orientation: 'horizontal', half: 'completa', elements: [{ id: 'a', type: 'jugador', x: 80, y: 30, rotation: 90 }], arrows: [{ points: [{ x: 80, y: 30 }, { x: 60, y: 10 }] }], zones: [{ x: 60, y: 10, w: 20, h: 30 }], fotogramas: [{ a: { x: 70, y: 40 } }] }

@@ -100,7 +100,7 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
 
     if (isMarkerTool) {
       const el = createElement(tool, pct.x, pct.y)
-      // el portero se queda en negro mientras no se elija otro color a propósito en la ficha
+      // el portero se queda en su color mientras no se elija otro color a propósito en la ficha
       if (tool !== 'portero') el.color = activeColor
       el.rotation = orientarNuevo(diagram, el)
       onChange({ elements: [...diagram.elements, el] })
@@ -406,7 +406,7 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
                   <circle r={11} fill="none" stroke="#6e1b32" strokeWidth={1.2} strokeDasharray="2.4 2" />
                 ))}
               <MarkerGlyph type={el.type} color={el.color} label={el.label} />
-              {selected && el.type !== 'balon' && el.type !== 'texto' && el.type !== 'cono' && el.type !== 'conoPlano' && (() => {
+              {selected && el.type !== 'balon' && el.type !== 'fitball' && el.type !== 'texto' && el.type !== 'cono' && el.type !== 'conoPlano' && (() => {
                 // tirador para girar: sale por donde mira la ficha o por la boca de la portería
                 const lado = el.type === 'porteria' || el.type === 'porteriaGrande'
                 return (

@@ -35,7 +35,7 @@ test('genera el PowerPoint con fichas, trazos y herramientas', async () => {
   const p = new PptxGenJS(); p.defineLayout(SLIDE); p.layout = SLIDE.name
   const colores = ['rojo', 'granate', 'azul', 'blanco', 'gris', 'negro']
   diapoClub(p, im, { titulo: 'Prueba', diagrama: { ...horiz,
-    elements: [...colores.map((color, i) => ({ type: 'jugador', color, x: 20 + i * 12, y: 30, rotation: 90, label: String(i + 1) })), ...['balon', 'cono', 'porteria', 'valla', 'escalera', 'maniqui'].map((type, i) => ({ type, color: 'azul', x: 20 + i * 12, y: 75 })), { type: 'porteriaGrande', x: 1, y: 50, color: 'negro' }],
+    elements: [...colores.map((color, i) => ({ type: 'jugador', color, x: 20 + i * 12, y: 30, rotation: 90, label: String(i + 1) })), ...['balon', 'cono', 'porteria', 'valla', 'escalera', 'maniqui', 'fitball'].map((type, i) => ({ type, color: 'azul', x: 20 + i * 12, y: 75 })), { type: 'porteriaGrande', x: 1, y: 50, color: 'negro' }],
     arrows: ['movimiento', 'pase', 'conduccion', 'tiro'].map((kind, i) => ({ kind, color: 'negro', points: [{ x: 20 + i * 18, y: 45 }, { x: 30 + i * 18, y: 65 }] })),
     zones: [{ x: 40, y: 5, w: 20, h: 15, color: 'rojo', label: 'Zona' }] } })
   diapoClub(p, im, { titulo: 'Pista vacía' })

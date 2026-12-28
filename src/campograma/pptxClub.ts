@@ -1,7 +1,7 @@
 // Campograma editable en PowerPoint con el diseño del club: pista, fichas y caja HERRAMIENTAS
 // copiadas de «SESIONES ENTRENAMIENTO/0. MODELO/Campograma.pptx». Cada elemento es un objeto suelto.
 import { aPistaClub, aUnidades, BASE_H, BASE_W, flechaVisible, LINEAS, PISTA_NOIA, seVe, vistaRect } from './courtGeometry.js'
-import { BALON, FICHAS, FICHA_DE, GUANTE, GUANTES, GUANTE_Y, PULGADA, URLS as PIEZAS } from './fichas.js'
+import { BALON, FITBALL, FICHAS, FICHA_DE, PULGADA, URLS as PIEZAS } from './fichas.js'
 import { balonEncima, COLORS } from './diagramModel.js'
 import { aDataUrl } from './render'
 import pista from './club/pista.jpg'
@@ -98,7 +98,7 @@ export function diapoClub(p: any, im: Imagenes, t: { titulo: string; diagrama?: 
   for (const z of d.zones ?? []) {
     const [ax, ay] = aDiapositiva(d, z.x, z.y), [bx, by] = aDiapositiva(d, z.x + z.w, z.y + z.h)
     if (!seVe(d, { x: z.x + z.w / 2, y: z.y + z.h / 2 })) continue
-    s.addText(z.label || '', { shape: 'rect', x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay), align: 'center', fontSize: 12, bold: true, color: '000000', fill: { color: hex(z.color), transparency: 75 }, line: { color: hex(z.color), width: 1 } })
+    s.addText(z.label || '', { shape: 'rect', x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay), align: 'center', fontSize: 12, bold: true, color: '000000', fill: { color: hex(z.color), transparency: Math.round(100 - (z.opacity ?? .25) * 100) }, line: { color: hex(z.color), width: 1 } })
   }
   for (const a of d.arrows ?? []) {
     if (!a.points.some((q: any) => seVe(d, q))) continue
@@ -116,12 +116,14 @@ export function diapoClub(p: any, im: Imagenes, t: { titulo: string; diagrama?: 
     if (e.type === 'jugador' || e.type === 'portero') {
       const f = ((FICHA_DE as Record<string, string>)[e.color] ?? 'rojo') as keyof typeof FICHAS, [w, h, mira] = FICHAS[f]
       pon(f, w, h, giro - mira)
-      if (e.type === 'portero') for (const gx of GUANTES) {
-        const r = giro * Math.PI / 180, x = cx + (gx * Math.cos(r) - GUANTE_Y * Math.sin(r)) * F, y = cy + (gx * Math.sin(r) + GUANTE_Y * Math.cos(r)) * F, t = GUANTE * F
-        s.addShape('ellipse', { x: x - t / 2, y: y - t / 2, w: t, h: t, fill: { color: 'FFFFFF' }, line: { color: '1C1418', width: .75 } })
-      }
       if (e.label) texto(e.label, .4, f === 'amarillo' ? '000000' : 'FFFFFF', 8)
     } else if (e.type === 'balon') pon('balon', BALON, BALON)
+    else if (e.type === 'fitball') {
+      const aro = { transparency: 55, color: '1C1418', width: .75 }
+      forma('ellipse', FITBALL, FITBALL, { fill: { color: hex(e.color) }, line: { color: '1C1418', width: 1 } })
+      for (const k of [.62, .22]) forma('ellipse', FITBALL, FITBALL * k, { line: aro })
+      s.addShape('ellipse', { x: cx - FITBALL * .315 * F, y: cy - FITBALL * .335 * F, w: FITBALL * .28 * F, h: FITBALL * .17 * F, fill: { color: 'FFFFFF', transparency: 15 } })
+    }
     else if (e.type === 'cono') pon('cono', .13, .158)
     else if (e.type === 'conoPlano') pon('cono', .1, .12)
     else if (e.type === 'porteriaGrande') pon('porteria', .394, .889, giro)

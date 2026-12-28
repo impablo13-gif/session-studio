@@ -54,7 +54,7 @@ export function interpretar(r: any): Lectura {
     const seccion = [b.seccion, b.nombre].map(x => str(x).toUpperCase()).find(x => PARTES.includes(x)) ?? 'PARTE PRINCIPAL'
     bloques.push(str(b.nombre) || seccion)
     for (const t of ts) {
-      const min = num(t.duracion_min ?? t.duracionMin ?? t.duracion, 180), texto = str(t.texto_leido), deducido = arr(t.deducido), dib = sanitizeDiagramResult(t.campograma, str(t.nombre))
+      const min = num(t.duracion_min ?? t.duracionMin ?? t.duracion, 180), texto = str(t.texto_leido), deducido = arr(t.deducido), dib = sanitizeDiagramResult(t.campograma, str(t.nombre), [texto, str(t.descripcion), str(t.material)].join('\n'))
       filas.push({ uid: uid(), bloque: bloques.length - 1, texto, dibujo: str(t.dibujo), deducido, dudas: arr(t.dudas), cands: [], elegida: '', adaptacion: '', min,
         leida: nuevaTarea({ nombre: str(t.nombre) || texto.slice(0, 60), descripcion: str(t.descripcion) || texto, objetivos: str(t.objetivos), espacio: str(t.espacio), jugadores: str(t.jugadores), material: str(t.material), duracionMin: min,
           reglas: lista(t.reglas), consignas: lista(t.consignas), variables: lista(t.variantes), seccion, origen: 'ia', estado: 'pendiente_revision', etiquetas: ['IA', 'de mi hoja'],
@@ -83,7 +83,7 @@ export async function dibujarFilas(filas: Fila[], fotos: Imagen[], avance: (n: n
   const dibujos = new Map<string, any>(); let error = ''
   const pedir = async (fs: Fila[], extra = '') => {
     const r = await generarJSON(SIST_DIBUJAR, fs.map(ficha).join('\n\n') + extra, 0.3, fotos, 180000)
-    for (const c of Array.isArray(r?.campogramas) ? r.campogramas : []) { const f = fs[+c?.tarea]; if (!f) continue; const d = sanitizeDiagramResult(c.esquema, f.leida.nombre); if (d.elements.length > 1 && (d.elements.length >= (dibujos.get(f.uid)?.elements.length ?? 0))) dibujos.set(f.uid, d) }
+    for (const c of Array.isArray(r?.campogramas) ? r.campogramas : []) { const f = fs[+c?.tarea]; if (!f) continue; const d = sanitizeDiagramResult(c.esquema, f.leida.nombre, [f.texto, f.leida.descripcion, f.leida.material].join('\n')); if (d.elements.length > 1 && (d.elements.length >= (dibujos.get(f.uid)?.elements.length ?? 0))) dibujos.set(f.uid, d) }
   }
   try {
     for (let i = 0; i < filas.length; i += 3) {

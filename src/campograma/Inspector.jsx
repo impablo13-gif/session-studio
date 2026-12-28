@@ -42,7 +42,7 @@ export default function Inspector({ diagram, onChange, selection, onSelectionCha
             <input type="text" value={el.label} maxLength={el.type === 'texto' ? 24 : 3} onChange={(e) => patch({ label: e.target.value })} />
           </div>
         )}
-        {el.type !== 'balon' && el.type !== 'escalera' && el.type !== 'texto' && (
+        {el.type !== 'balon' && el.type !== 'fitball' && el.type !== 'escalera' && el.type !== 'texto' && (
           <div className="field">
             <label className="field__label">{el.type === 'jugador' || el.type === 'portero' ? 'Orientación corporal' : 'Rotación'}</label>
             <div className="row">
