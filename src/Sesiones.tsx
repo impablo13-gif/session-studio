@@ -15,7 +15,7 @@ import ObjetivoSemana from './ObjetivoSemana'
 import Seguimiento from './Seguimiento'
 import Dictar, { anexar } from './Dictar'
 import Rpe from './Rpe'
-import { copiarSemana, copiarSesion, duplicarTarea } from './copias'
+import { copiarSemana, copiarSesion, duplicarTarea, importarSesiones } from './copias'
 import { conHabituales } from './habituales'
 import { puedoSalir } from './cambios'
 import { lunes, listaDetalles, minReales, minutosPorTema, materialAuto, materialDe, encaja, pasaUso, temasDe, usoPorTarea, horario, avisoAsistencia, sumarDias, textoSesion, diaPartido, VALORACIONES, INTENSIDADES } from './plan'
@@ -24,12 +24,12 @@ import Mes from './Mes'
 import Asistencia from './Asistencia'
 import AvisoCopia from './AvisoCopia'
 import { enCurso } from './pista'
-import { anadirAlPlantel, sinNombres } from './plantel'
+import { sinNombres } from './plantel'
 import HojaPista from './HojaPista'
-import { Camera, ArrowLeft, CalendarPlus, Copy, Eye, LayoutTemplate, Library, Send, Share2, Timer, Trash2, Undo2 } from 'lucide-react'
+import { Camera, ArrowLeft, CalendarPlus, ClipboardPaste, Copy, Eye, LayoutTemplate, Library, Send, Share2, Timer, Trash2, Undo2 } from 'lucide-react'
 import { norm } from './search'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, leerPlantel, nuevaSesion, tareaEnSesion, uid, validarCopia, marcarBorrada, type Bloque, type Jugador, type Sesion, type SesionTarea, type Tarea } from './db'
+import { db, leerPlantel, nuevaSesion, tareaEnSesion, uid, marcarBorrada, type Bloque, type Jugador, type Sesion, type SesionTarea, type Tarea } from './db'
 import { tinteSeccion } from './seccion'
 import { buscar, nFiltros, sinFiltros, type Filtros } from './search'
 import { alternar, cuenta, FiltroValoracion, Grupo } from './Filtros'
@@ -64,7 +64,7 @@ function CopiarSemana({ lun, ss, reales }: { lun: string; ss: Sesion[]; reales: 
 const nTareas = (s: Sesion) => s.bloques.reduce((a, b) => a + b.tareas.length, 0)
 const cuantas = (s: Sesion) => `${nTareas(s)} ${nTareas(s) === 1 ? 'tarea' : 'tareas'}`
 
-export default function Sesiones({ abrirId, onTema, onFoto }: { abrirId?: string | null; onTema: (tema: string) => void; onFoto: () => void }) {
+export default function Sesiones({ abrirId, onTema, onFoto, onJson }: { abrirId?: string | null; onTema: (tema: string) => void; onFoto: () => void; onJson: () => void }) {
   const lista = useLiveQuery(() => db.sesiones.orderBy('modificada').reverse().toArray(), [])
   const [id, setId] = useState<string | null>(abrirId ?? null)
   const [seguir, setSeguir] = useState(false)
@@ -80,7 +80,7 @@ export default function Sesiones({ abrirId, onTema, onFoto }: { abrirId?: string
   const verVista = (v: string) => { setVista(v); localStorage.setItem('ss.mes', v) }
   const compartir = async (s: Sesion) => { const nombres = localStorage.getItem('ss.compartirNombres') === '1'; descargar(new Blob([JSON.stringify({ formato: 'session-studio-copia', version: 1, tareas: [], sesiones: [nombres ? s : sinNombres(s)], historial: [], ...(nombres ? { plantel: (await leerPlantel()).filter(j => s.asistencia?.includes(j.id)) } : {}) })], { type: 'application/json' }), `${(s.nombre || 'sesion').replace(/[^\w\-]+/g, '-')}.sesion`) }
   const importar = async (f: File) => {
-    try { const c = validarCopia(JSON.parse(await f.text())); if (!c.sesiones.length) throw new Error('El archivo no contiene ninguna sesión'); for (const x of c.sesiones) await db.sesiones.add(copiarSesion(x, {}, true)); if (c.plantel.length && confirm(`El archivo trae los nombres de ${c.plantel.length} jugadores. ¿Añadirlos a tu lista?`)) await anadirAlPlantel(c.plantel); setMsg(`Importada${c.sesiones.length > 1 ? 's' : ''} ${c.sesiones.length} sesión${c.sesiones.length > 1 ? 'es' : ''}.`) } catch (e: any) { setMsg('No se pudo importar: ' + e.message) }
+    try { const n = (await importarSesiones(JSON.parse(await f.text()))).length; setMsg(`Importada${n > 1 ? 's' : ''} ${n} ${n > 1 ? 'sesiones' : 'sesión'}.`) } catch (e: any) { setMsg('No se pudo importar: ' + e.message) }
   }
   const hoy = hoyISO()
   const repetir = async (s: Sesion) => { const c = copiarSesion(s, { fecha: sumarDias(s.fecha || hoy, 7) }); await db.sesiones.add(c); avisar(`Copiada al ${new Date(c.fecha + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}`, () => db.sesiones.delete(c.id)) }
@@ -98,6 +98,7 @@ export default function Sesiones({ abrirId, onTema, onFoto }: { abrirId?: string
     <div className="h-full overflow-y-auto"><div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-8">
       <div className="flex flex-wrap items-center gap-2"><h1 className="mr-auto text-4xl">Sesiones</h1>
         <button className="btn" onClick={onFoto}><Camera size={17} aria-hidden /> Desde una foto</button>
+        <button className="btn" onClick={onJson}><ClipboardPaste size={17} aria-hidden /> Pegar JSON</button>
         <label className="btn cursor-pointer">Importar sesión<input type="file" accept=".sesion,.json" hidden onChange={e => { e.target.files?.[0] && importar(e.target.files[0]); e.target.value = '' }} /></label>
         <button className="btn btn-p" onClick={crear}>+ Nueva sesión</button></div>
       <div className="flex w-fit overflow-hidden rounded-lg border border-linea text-sm" role="group" aria-label="Vista de sesiones">{[['', 'Lista'], ['1', 'Mes'], ['2', 'Seguimiento']].map(([v, l]) => <button key={l} className={'min-h-10 px-4 font-medium ' + (vista === v ? 'bg-pizarra text-white' : 'bg-hoja')} aria-pressed={vista === v} onClick={() => verVista(v)}>{l}</button>)}</div>

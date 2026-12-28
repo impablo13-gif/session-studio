@@ -6,17 +6,19 @@ import { marcarPendiente, puedoSalir } from './cambios'
 import { conHabituales } from './habituales'
 import { prepararFoto } from './ia/foto'
 import { getKey, getModelo, type Imagen } from './ia/gemini'
-import { aSesion, dibujarFilas, dibujoCorto, leerHoja, type Fila, type Lectura } from './ia/hoja'
+import { importarSesiones } from './copias'
+import { avisar } from './toast'
+import { aSesion, desdeJSON, extraerJSON, INSTRUCCIONES_JSON, dibujarFilas, dibujoCorto, leerHoja, type Fila, type Lectura } from './ia/hoja'
 import EditorCampograma from './campograma/Editor'
 import { rasterizarDiagrama } from './campograma/raster'
 import ImagenAmpliable from './ImagenAmpliable'
 
 const MAX = 4, url = (f: Imagen) => `data:${f.mime};base64,${f.data}`
 
-/** De una foto de la hoja escrita a mano a la sesión completa, con revisión antes de guardar. */
-export default function DesdeFoto({ onAbrir }: { onAbrir: (id: string) => void }) {
+/** De una foto de la hoja escrita a mano (o de un JSON pegado) a la sesión completa, con revisión antes de guardar. */
+export default function DesdeFoto({ json = false, onAbrir }: { json?: boolean; onAbrir: (id: string) => void }) {
   const todas = useLiveQuery(() => db.tareas.toArray(), []) ?? []
-  const [fotos, setFotos] = useState<Imagen[]>([]), [nota, setNota] = useState(''), [l, setL] = useState<Lectura | null>(null)
+  const [fotos, setFotos] = useState<Imagen[]>([]), [nota, setNota] = useState(''), [texto, setTexto] = useState(''), [l, setL] = useState<Lectura | null>(null)
   const [paso, setPaso] = useState(''), [error, setError] = useState(''), [editar, setEditar] = useState<Fila | null>(null)
   const listo = !!getKey() && !!getModelo()
   useEffect(() => { // lo leído aún no está guardado: se avisa antes de salir o cerrar
@@ -31,6 +33,13 @@ export default function DesdeFoto({ onAbrir }: { onAbrir: (id: string) => void }
   const leer = () => { if (l && !confirm('Se perderá lo que hayas corregido en esta propuesta. ¿Leer otra vez?')) return; ejecutar('Leyendo tu letra…', async () => {
     const r = await leerHoja(fotos, nota, todas, setPaso); const filas: Fila[] = []; for (const f of r.filas) filas.push(await conImagen(f)); setL({ ...r, filas })
   }) }
+  const abrirJSON = (t = texto) => { if (l && !confirm('Se perderá lo que hayas corregido en esta propuesta. ¿Leer otra vez?')) return; ejecutar('Leyendo el JSON…', async () => {
+    const d = extraerJSON(t)
+    if (d?.formato === 'session-studio-copia') { const ids = await importarSesiones(d); if (ids.length > 1) avisar(`${ids.length} sesiones importadas`); marcarPendiente(false); return onAbrir(ids[0]) }
+    const r = desdeJSON(d, await db.tareas.toArray()); setL({ ...r, filas: await Promise.all(r.filas.map(conImagen)) })
+  }) }
+  const conArchivo = async (f: File) => { const t = await f.text(); setTexto(t); abrirJSON(t) }
+  const copiarInstrucciones = async () => { try { await navigator.clipboard.writeText(INSTRUCCIONES_JSON); avisar('Instrucciones copiadas: pégalas en tu IA') } catch { setError('El navegador no ha dejado copiar.') } }
   const cambiar = (u: string, p: Partial<Fila>) => setL(x => x && { ...x, filas: x.filas.map(f => (f.uid === u ? { ...f, ...p } : f)) })
   const tarea = (f: Fila, p: Partial<Tarea>) => setL(x => x && { ...x, filas: x.filas.map(y => (y.uid === f.uid ? { ...y, leida: { ...y.leida, ...p } } : y)) })
   const dibujar = (f: Fila) => ejecutar(`Dibujando «${f.leida.nombre}»…`, async () => {
@@ -47,7 +56,15 @@ export default function DesdeFoto({ onAbrir }: { onAbrir: (id: string) => void }
 
   return (
     <div className="grid h-full content-start gap-4 overflow-y-auto p-4 lg:grid-cols-[22rem_1fr]">
-      <div className="space-y-3">
+      {json ? <div className="space-y-3">
+        <h1 className="text-xl font-semibold">Sesión desde un JSON</h1>
+        <p className="text-sm text-suave">Pega aquí el texto o el propio archivo. No usa Gemini ni envía nada fuera.</p>
+        <label className="block text-sm">JSON de la sesión<textarea className="input mt-1 font-mono text-xs" rows={12} spellCheck={false} disabled={!!paso} value={texto} onChange={e => setTexto(e.target.value)} onPaste={e => { const f = e.clipboardData.files[0]; if (f) { e.preventDefault(); conArchivo(f) } }} /></label>
+        <button className="btn btn-p w-full" disabled={!texto.trim() || !!paso} onClick={() => abrirJSON()}>{l ? 'Leer otra vez' : 'Crear la sesión'}</button>
+        <div className="flex flex-wrap gap-2"><label className="btn cursor-pointer">Elegir archivo<input type="file" accept=".json,.sesion,.txt" className="sr-only" disabled={!!paso} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) conArchivo(f) }} /></label>
+          <button className="btn" onClick={copiarInstrucciones}>Copiar instrucciones para la IA</button></div>
+        <p className="text-xs text-suave">Si la sesión la has preparado con ChatGPT u otra IA, pégale esas instrucciones y te la devolverá en el formato que entiende la app, campogramas incluidos.</p>
+      </div> : <div className="space-y-3">
         <h1 className="text-xl font-semibold">Sesión desde una foto</h1>
         <p className="text-sm text-suave">Haz una foto a tu hoja, aunque esté escrita deprisa. Si la sesión ocupa varias, añádelas todas.</p>
         {!listo && <p className="rounded-lg border border-aviso/40 bg-papel p-3 text-sm">Falta configurar Gemini (clave y modelo) en <b>Ajustes</b>.</p>}
@@ -58,9 +75,9 @@ export default function DesdeFoto({ onAbrir }: { onAbrir: (id: string) => void }
         <label className="block text-sm">Aclaración (opcional)<textarea className="input mt-1" rows={2} placeholder="Ej.: es del martes, 14 jugadores; la segunda tarea es un 4 vs 3" value={nota} onChange={e => setNota(e.target.value)} /></label>
         <button className="btn btn-p w-full" disabled={!listo || !fotos.length || !!paso} onClick={leer}>{l ? 'Leer otra vez' : 'Crear la sesión'}</button>
         <p className="text-xs text-suave">Las fotos y fragmentos de tareas de tu biblioteca se envían a Google (Gemini), que en su plan gratuito puede usarlos para mejorar sus productos. Tapa los nombres de jugadores. Cada hoja gasta varias consultas de tu cuota.</p>
-      </div>
+      </div>}
       <div className="min-w-0 space-y-3">
-        {paso && <p role="status" className="rounded-lg bg-papel p-3 text-sm">{paso} Puede tardar un par de minutos; no cierres la app.</p>}
+        {paso && <p role="status" className="rounded-lg bg-papel p-3 text-sm">{paso}{!json && ' Puede tardar un par de minutos; no cierres la app.'}</p>}
         {error && <p role="alert" className="rounded-lg border border-acento/40 bg-papel p-3 text-sm text-peligro">{error}</p>}
         {!l && !paso && <p className="rounded-2xl border border-dashed border-linea p-10 text-center text-sm text-suave">Aquí verás la sesión para repasarla antes de guardarla.</p>}
         {l && <article className="space-y-4 rounded-2xl border border-linea bg-hoja p-4">
@@ -76,14 +93,14 @@ export default function DesdeFoto({ onAbrir }: { onAbrir: (id: string) => void }
             <header className="rounded-t-xl border-b border-linea bg-papel/60 px-3 py-2"><input className="w-full bg-transparent font-bold uppercase tracking-wide" aria-label="Nombre del bloque" value={b} onChange={e => setL({ ...l, bloques: l.bloques.map((x, j) => (j === bi ? e.target.value : x)) })} /></header>
             <ul className="divide-y divide-linea">{l.filas.filter(f => f.bloque === bi).map(f => { const de = f.cands.find(c => c.id === f.elegida), v = de ?? f.leida; return <li key={f.uid} className="space-y-2 p-3">
               {f.texto && <p className="text-xs italic text-suave">En tu hoja: «{f.texto}»</p>}
-              <div className="flex flex-wrap items-end gap-2"><label className="min-w-0 flex-1 basis-52 text-xs text-suave">Tarea<select className="input mt-0.5" value={f.elegida} onChange={e => cambiar(f.uid, { elegida: e.target.value, adaptacion: '' })}><option value="">Nueva: la de mi hoja</option>{f.cands.map(c => <option key={c.id} value={c.id}>Biblioteca: {c.nombre || '(sin nombre)'}{c.espacio ? ` · ${c.espacio}` : ''}</option>)}</select></label>
+              <div className="flex flex-wrap items-end gap-2"><label className="min-w-0 flex-1 basis-52 text-xs text-suave">Tarea<select className="input mt-0.5" value={f.elegida} onChange={e => cambiar(f.uid, { elegida: e.target.value, adaptacion: '' })}><option value="">Nueva: la de {json ? 'este JSON' : 'mi hoja'}</option>{f.cands.map(c => <option key={c.id} value={c.id}>Biblioteca: {c.nombre || '(sin nombre)'}{c.espacio ? ` · ${c.espacio}` : ''}</option>)}</select></label>
                 <label className="w-20 text-xs text-suave">Min<input type="number" min="0" className="input mt-0.5" value={f.min ?? ''} onChange={e => cambiar(f.uid, { min: e.target.value === '' ? null : Math.max(0, +e.target.value) })} /></label>
                 <button className="btn text-peligro" aria-label={`Quitar ${v.nombre}`} onClick={() => setL({ ...l, filas: l.filas.filter(x => x.uid !== f.uid) })}>✕</button></div>
               <div className="flex flex-col gap-3 sm:flex-row">
                 <div className="space-y-1 sm:w-48 sm:shrink-0">{v.grafico ? <ImagenAmpliable src={v.grafico} alt={`Campograma de ${v.nombre}`} className="mx-auto max-h-56 w-auto rounded-lg border border-linea" /> : <p className="rounded-lg border border-dashed border-linea p-4 text-center text-xs text-suave">Sin campograma</p>}
                   {!de && <div className="flex flex-wrap gap-1"><button className="btn px-2 py-1 text-xs" disabled={!!paso || !listo} onClick={() => dibujar(f)}>{f.leida.campograma ? 'Redibujar' : 'Dibujar'}</button><button className="btn px-2 py-1 text-xs" onClick={() => setEditar(f)}>{f.leida.campograma ? 'Corregir a mano' : 'A mano'}</button></div>}
                   {!de && f.leida.campograma && dibujoCorto(f.leida, f.leida.campograma) && <p className="text-xs text-aviso">⚠ Parece que faltan jugadores.</p>}</div>
-                <div className="min-w-0 flex-1 space-y-2">{de ? <><p className="line-clamp-5 whitespace-pre-wrap text-sm">{de.descripcion}</p><label className="block text-xs text-suave">Qué cambia en tu hoja<input className="input mt-0.5" value={f.adaptacion} onChange={e => cambiar(f.uid, { adaptacion: e.target.value })} /></label></>
+                <div className="min-w-0 flex-1 space-y-2">{de ? <><p className="line-clamp-5 whitespace-pre-wrap text-sm">{de.descripcion}</p><label className="block text-xs text-suave">{json ? 'Qué cambia respecto a la biblioteca' : 'Qué cambia en tu hoja'}<input className="input mt-0.5" value={f.adaptacion} onChange={e => cambiar(f.uid, { adaptacion: e.target.value })} /></label></>
                   : <><label className="block text-xs text-suave">Nombre<input className="input mt-0.5 font-semibold" value={f.leida.nombre} onChange={e => tarea(f, { nombre: e.target.value })} /></label>
                     <label className="block text-xs text-suave">Descripción<textarea className="input mt-0.5" rows={5} value={f.leida.descripcion} onChange={e => tarea(f, { descripcion: e.target.value })} /></label>
                     {(f.dudas.length > 0 || f.deducido.length > 0) && <ul className="rounded-lg bg-papel p-2 text-xs">{f.dudas.map((d, i) => <li key={'d' + i} className="text-aviso">⚠ Duda: {d}</li>)}{f.deducido.map((d, i) => <li key={i} className="text-suave">No estaba en la hoja: {d}</li>)}</ul>}</>}</div></div></li> })}</ul></section>)}

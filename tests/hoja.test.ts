@@ -43,3 +43,20 @@ it('propone primero las del mismo formato, sin repetir', () => {
   const d = 'Rondo en cuadrado con cambio de roles cuando se pierde el balón.', ts = ['Rondo 8 vs 3 con 4 vs 2', 'Rondo 4 vs 2', 'Rondo 3 vs 1', 'RONDOS 4-2', 'Rondo 24 x 20'].map((nombre, i) => nuevaTarea({ id: 'r' + i, nombre, descripcion: d }))
   const p = parecidas(ts, nuevaTarea({ nombre: 'Rondo 4 vs 2' })); expect(p.slice(0, 2).map(x => x.id).sort()).toEqual(['r1', 'r3']); expect(new Set(p.map(x => x.id)).size).toBe(p.length)
 })
+import { desdeJSON, extraerJSON } from '../src/ia/hoja'
+describe('pegar un JSON', () => {
+  const r = { nombre: 'Jueves', bloques: [{ nombre: 'Calentamiento', tareas: [{ nombre: '4 vs 3 con finalización' }] }, { nombre: 'Principal', tareas: [{ nombre: 'Juego', descripcion: 'Partido.', duracionMin: 20, campograma: jug(8) }] }] }
+  it('se lee solo, en un bloque de código o con texto alrededor; cortado avisa', () => {
+    const j = JSON.stringify(r); for (const t of [j, '```json\n' + j + '\n```', 'Aquí tienes:\n' + j + '\n¡Suerte!']) expect(extraerJSON(t)).toEqual(r)
+    for (const t of ['', 'hola', j.slice(0, -5)]) expect(() => extraerJSON(t)).toThrow(/JSON válido/)
+  })
+  it('monta la sesión sin IA: reutiliza la de la biblioteca si solo trae el nombre y crea el resto con su campograma', () => {
+    const { sesion, nuevas } = aSesion(desdeJSON(r, bib)); expect(gem.generarJSON).not.toHaveBeenCalled()
+    expect(sesion.bloques.map(b => b.tareas.map(t => [t.tareaId, t.duracionMin]))).toEqual([[['b1', null]], [[nuevas[0].id, 20]]])
+    expect(nuevas).toHaveLength(1); expect(nuevas[0].campograma.elements).toHaveLength(8); expect(desdeJSON(r, []).filas[0].leida.seccion).toBe('CALENTAMIENTO')
+  })
+  it('acepta una lista de tareas y explica cuando no hay ninguna', () => {
+    for (const x of [[{ nombre: 'A' }], { tareas: [{ nombre: 'A' }] }, { sesion: r }]) expect(desdeJSON(x, []).filas[0].leida.nombre).toBeTruthy()
+    for (const x of [null, 3, {}, { bloques: [] }]) expect(() => desdeJSON(x, [])).toThrow(/ninguna tarea/)
+  })
+})

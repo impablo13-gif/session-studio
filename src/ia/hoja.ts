@@ -2,8 +2,8 @@
 // y dibujar las que no existen. Si falla el segundo o el tercero se conserva lo leído y se avisa.
 import { generarJSON, IAError, type Imagen } from './gemini'
 import { SISTEMA_ESQUEMA } from './prompts'
-import { sanitizeDiagramResult } from '../campograma/diagramModel.js'
-import { candidatos, formato } from '../search'
+import { DIAGRAM_JSON_SCHEMA_DESCRIPTION, sanitizeDiagramResult } from '../campograma/diagramModel.js'
+import { candidatos, formato, norm } from '../search'
 import { hoyISO } from '../fecha'
 import { nuevaSesion, nuevaTarea, tareaEnSesion, uid, type Sesion, type Tarea } from '../db'
 
@@ -51,14 +51,14 @@ export function interpretar(r: any): Lectura {
   const bloques: string[] = [], filas: Fila[] = [], avisos: string[] = []
   for (const b of Array.isArray(r?.bloques) ? r.bloques : []) {
     const ts = (Array.isArray(b?.tareas) ? b.tareas : []).filter((t: any) => str(t?.nombre) || str(t?.descripcion) || str(t?.texto_leido)); if (!ts.length) continue
-    const seccion = PARTES.includes(str(b.seccion).toUpperCase()) ? str(b.seccion).toUpperCase() : 'PARTE PRINCIPAL'
+    const seccion = [b.seccion, b.nombre].map(x => str(x).toUpperCase()).find(x => PARTES.includes(x)) ?? 'PARTE PRINCIPAL'
     bloques.push(str(b.nombre) || seccion)
     for (const t of ts) {
-      const min = num(t.duracion_min, 180), texto = str(t.texto_leido), deducido = arr(t.deducido)
+      const min = num(t.duracion_min ?? t.duracionMin ?? t.duracion, 180), texto = str(t.texto_leido), deducido = arr(t.deducido), dib = sanitizeDiagramResult(t.campograma)
       filas.push({ uid: uid(), bloque: bloques.length - 1, texto, dibujo: str(t.dibujo), deducido, dudas: arr(t.dudas), cands: [], elegida: '', adaptacion: '', min,
         leida: nuevaTarea({ nombre: str(t.nombre) || texto.slice(0, 60), descripcion: str(t.descripcion) || texto, objetivos: str(t.objetivos), espacio: str(t.espacio), jugadores: str(t.jugadores), material: str(t.material), duracionMin: min,
           reglas: lista(t.reglas), consignas: lista(t.consignas), variables: lista(t.variantes), seccion, origen: 'ia', estado: 'pendiente_revision', etiquetas: ['IA', 'de mi hoja'],
-          contenidos: str(t.consulta), observaciones: [texto && `En la hoja: ${texto}`, deducido.length && `Deducido (revisar): ${deducido.join('; ')}`].filter(Boolean).join('\n') }) })
+          contenidos: str(t.consulta), ...(dib.elements.length > 1 ? { campograma: dib } : {}), observaciones: [texto && `En la hoja: ${texto}`, deducido.length && `Deducido (revisar): ${deducido.join('; ')}`].filter(Boolean).join('\n') }) })
     }
   }
   const f = str(r?.fecha), h = str(r?.hora).padStart(5, '0')
@@ -122,6 +122,31 @@ export async function leerHoja(fotos: Imagen[], nota: string, todas: Tarea[], pa
     l.filas = l.filas.map(f => (dibujos.has(f.uid) ? { ...f, leida: { ...f.leida, campograma: dibujos.get(f.uid) } } : f))
     if (error) l.avisos.push(`Faltan campogramas: ${error} Pulsa «Dibujar» en esas tareas para reintentarlo.`)
   }
+  return l
+}
+
+/** Lo que se le pide a otra IA (ChatGPT, Claude…) para que su respuesta se pueda pegar en la app. */
+export const INSTRUCCIONES_JSON = `Convierte la sesión de entrenamiento de fútbol sala de esta conversación en SOLO un objeto JSON válido, sin texto fuera, con esta forma:
+{"nombre":string,"fecha":"AAAA-MM-DD" o "","hora":"HH:MM" o "","jugadores":number|null,"porteros":number|null,"objetivo":string,"observaciones":string,"bloques":[{"nombre":string,"seccion":string,"tareas":[{"nombre":string,"descripcion":string,"objetivos":string,"espacio":string,"jugadores":string,"material":string,"duracion_min":number|null,"reglas":string[],"consignas":string[],"variantes":string[],"campograma":{ esquema descrito abajo } o null}]}]}
+- "seccion" solo puede ser ${PARTES.join(', ')}.
+- No inventes duraciones ni fechas: null o "" si no constan. No escribas nombres de personas.
+- El "campograma" de cada tarea lleva a todos sus jugadores y sigue este esquema:
+${DIAGRAM_JSON_SCHEMA_DESCRIPTION}`
+
+/** Lee el JSON aunque venga dentro de un bloque ``` o con texto alrededor. */
+export function extraerJSON(texto: string): any {
+  for (const x of [texto, texto.slice(texto.indexOf('{'), texto.lastIndexOf('}') + 1)]) try { return JSON.parse(x) } catch { /* se prueba la siguiente */ }
+  throw new Error('No es un JSON válido: puede que esté cortado. Cópialo entero, desde la primera llave hasta la última.')
+}
+/** Sesión a partir de un JSON pegado, sin usar IA. También vale una lista de tareas sin bloques. */
+export function desdeJSON(r: any, todas: Tarea[]): Lectura {
+  const d = Array.isArray(r) ? { tareas: r } : r?.sesion ?? r
+  const l = interpretar(Array.isArray(d?.tareas) && !Array.isArray(d.bloques) ? { ...d, bloques: [{ tareas: d.tareas }] } : d)
+  if (!l.filas.length) throw new Error('El JSON no trae ninguna tarea que la app entienda. Pulsa «Copiar instrucciones para la IA» y pídeselo con ese formato.')
+  l.filas = l.filas.map(f => {
+    const cands = parecidas(todas, f.leida), igual = f.leida.descripcion ? undefined : cands.find(c => norm(c.nombre).trim() === norm(f.leida.nombre).trim())
+    return { ...f, cands, elegida: igual?.id ?? '', leida: { ...f.leida, contenidos: '', etiquetas: ['JSON'] } }
+  })
   return l
 }
 
