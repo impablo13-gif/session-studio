@@ -9,7 +9,7 @@ export const duplicarTarea = sinResultado
 export function copiarSesion(s: Sesion, p: Partial<Sesion> = {}, conservar = false): Sesion {
   const c: Sesion = { ...structuredClone(s), id: uid(), creada: Date.now(), modificada: Date.now() }
   c.bloques = c.bloques.map(b => ({ ...b, uid: uid(), tareas: b.tareas.map(t => (conservar ? { ...t, uid: uid() } : sinResultado(t))) }))
-  if (!conservar) { delete c.balance; delete c.asistencia; delete c.equipos; for (const b of c.bloques) delete b.pausaSegReales }
+  if (!conservar) { delete c.balance; delete c.rpe; delete c.asistencia; delete c.equipos; for (const b of c.bloques) delete b.pausaSegReales }
   return { ...c, ...p }
 }
 

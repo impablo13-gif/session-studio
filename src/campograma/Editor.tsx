@@ -1,10 +1,13 @@
 import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import PitchCanvas from './PitchCanvas.jsx'
 import ElementPalette from './ElementPalette.jsx'
 import Inspector from './Inspector.jsx'
 import { emptyDiagram } from './diagramModel.js'
 import { aPistaClub } from './courtGeometry.js'
 import { svgAPng } from './render'
+import { anadirPosicion, cambiarEnPosicion, enPosicion, MAX_POS, nPos, quitarPosicion } from './movimiento'
+import { Reproductor } from './Reproductor'
 import './campo.css'
 import { useEscape } from '../useEscape'
 
@@ -14,13 +17,16 @@ export default function EditorCampograma({ inicial, referencia, onGuardar, onCer
   const [tool, setTool] = useState('select'); const [color, setColor] = useState('rojo'); const [sel, setSel] = useState<any>(null)
   const [msg, setMsg] = useState(''); const wrap = useRef<HTMLDivElement>(null)
   useEscape(() => { if (confirm('¿Cerrar sin guardar el esquema?')) onCerrar() })
-  const cambiar = (p: any) => setDiagram((d: any) => ({ ...d, ...p }))
+  const [pos, setPos] = useState(0), [ver, setVer] = useState(false), n = nPos(diagram), vista = enPosicion(diagram, pos)
+  const cambiar = (p: any) => setDiagram((d: any) => cambiarEnPosicion(d, pos, p))
   const guardar = async () => {
+    // La imagen de la tarea es siempre la posición 1, sin selección.
+    flushSync(() => { setVer(false); setPos(0); setSel(null) })
     const svg = wrap.current?.querySelector('svg.pitch-svg') as SVGSVGElement | null
     if (!svg) return setMsg('No se encontró el esquema')
     try { setMsg('Generando imagen…'); onGuardar(diagram, await svgAPng(svg)) } catch (e: any) { setMsg('Error: ' + e.message) }
   }
-  const vaciar = () => { if (confirm('¿Vaciar el esquema? Se pierden elementos, flechas y zonas.')) { cambiar({ elements: [], arrows: [], zones: [] }); setSel(null) } }
+  const vaciar = () => { if (confirm('¿Vaciar el esquema? Se pierden elementos, flechas y zonas.')) { setDiagram((d: any) => ({ ...d, elements: [], arrows: [], zones: [], fotogramas: undefined })); setPos(0); setVer(false); setSel(null) } }
   return (
     <div className="campo fixed inset-0 z-40 flex flex-col bg-papel" role="dialog" aria-modal="true" aria-label="Editor de esquema">
       <header className="flex flex-wrap items-center gap-2 border-b border-linea bg-hoja px-4 py-2">
@@ -32,11 +38,17 @@ export default function EditorCampograma({ inicial, referencia, onGuardar, onCer
         <div className="ml-auto flex gap-2"><button className="btn" onClick={onCerrar}>Cancelar</button><button className="btn btn-p" onClick={guardar}>Guardar esquema</button></div>
       </header>
       <div className="flex-1 overflow-auto p-3">
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-sm" role="group" aria-label="Posiciones del movimiento"><span className="text-suave">Posición</span>
+          {Array.from({ length: n }, (_, i) => <button key={i} className={'btn ' + (pos === i && !ver ? 'btn-p' : '')} aria-pressed={pos === i && !ver} onClick={() => { setVer(false); setPos(i) }}>{i + 1}</button>)}
+          {n < MAX_POS && <button className="btn" disabled={!diagram.elements.length} onClick={() => { setDiagram(anadirPosicion); setVer(false); setPos(n) }}>+ Posición</button>}
+          {n > 1 && <button className="btn" aria-pressed={ver} onClick={() => { setSel(null); setVer(!ver) }}>{ver ? '■ Parar' : '▶ Ver movimiento'}</button>}
+          {pos > 0 && !ver && <button className="btn text-peligro" onClick={() => { setDiagram((d: any) => quitarPosicion(d, pos)); setPos(pos - 1) }}>Quitar la {pos + 1}</button>}
+          <span className="text-xs text-suave">{pos > 0 ? 'Arrastra cada ficha a donde llega.' : n === 1 ? 'Añade una posición para animar el dibujo.' : ''}</span></div>
         {referencia && <details className="mb-2 text-xs text-suave"><summary className="cursor-pointer">Ver esquema original importado (referencia)</summary><img src={referencia} alt="Esquema original" className="mt-1 max-h-64 rounded border border-linea" /></details>}
         <div className="editor-layout">
           <ElementPalette tool={tool} setTool={setTool} activeColor={color} setActiveColor={setColor} onClearAll={vaciar} />
-          <div ref={wrap} style={diagram.orientation === 'vertical' && diagram.half === 'completa' ? { width: '100%', maxWidth: 'calc((100vh - 150px) / 2)', justifySelf: 'center' } : undefined}><PitchCanvas diagram={diagram} onChange={cambiar} tool={tool} setTool={setTool} activeColor={color} selection={sel} onSelectionChange={setSel} /></div>
-          <Inspector diagram={diagram} onChange={cambiar} selection={sel} onSelectionChange={setSel} />
+          <div ref={wrap} style={diagram.orientation === 'vertical' && diagram.half === 'completa' ? { width: '100%', maxWidth: 'calc((100vh - 150px) / 2)', justifySelf: 'center' } : undefined}>{ver ? <Reproductor diagram={diagram} alto="70vh" /> : <PitchCanvas diagram={vista} onChange={cambiar} tool={tool} setTool={setTool} activeColor={color} selection={sel} onSelectionChange={setSel} />}</div>
+          <Inspector diagram={vista} onChange={cambiar} selection={sel} onSelectionChange={setSel} />
         </div>
       </div>
     </div>)

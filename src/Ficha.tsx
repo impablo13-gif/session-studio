@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { marcarPendiente, puedoSalir } from './cambios'
 import ImagenAmpliable from './ImagenAmpliable'
+import ConMovimiento from './campograma/Reproductor'
 import { limpiarTexto, CAMPOS_TEXTO } from './limpieza'
-import { diasDesde, textoJugadores, usoPorTarea, temasDe, TEMAS_BASE } from './plan'
+import { diasDesde, enlaceVideo, textoJugadores, usoPorTarea, temasDe, TEMAS_BASE } from './plan'
 import { avisar } from './toast'
 import { conHabituales } from './habituales'
 import { hoyISO } from './fecha'
@@ -20,7 +21,7 @@ const APARTADOS: { k: keyof Tarea; t: string; largo?: boolean }[] = [
   { k: 'fundamentacion', t: 'Fundamentación', largo: true }, { k: 'objetivos', t: 'Objetivos', largo: true }, { k: 'contenidos', t: 'Contenidos', largo: true }, { k: 'espacio', t: 'Espacio' }, { k: 'jugadores', t: 'Jugadores / organización' }, { k: 'material', t: 'Material' },
   { k: 'descripcion', t: 'Desarrollo', largo: true }, { k: 'reglas', t: 'Reglas', largo: true }, { k: 'consignas', t: 'Consignas', largo: true }, { k: 'comportamientos', t: 'Comportamientos esperados', largo: true },
   { k: 'correcciones', t: 'Correcciones / intervenciones del entrenador', largo: true }, { k: 'variables', t: 'Variables', largo: true }, { k: 'progresiones', t: 'Progresiones', largo: true },
-  { k: 'regresiones', t: 'Regresiones', largo: true }, { k: 'indicadores', t: 'Indicadores de éxito', largo: true }, { k: 'observaciones', t: 'Observaciones', largo: true },
+  { k: 'regresiones', t: 'Regresiones', largo: true }, { k: 'indicadores', t: 'Indicadores de éxito', largo: true }, { k: 'observaciones', t: 'Observaciones', largo: true }, { k: 'video', t: 'Vídeo (enlace)' },
 ]
 export default function Ficha({ id, onClose: cerrar, onOpen: abrir }: { id: string; onClose: () => void; onOpen: (id: string) => void }) {
   const t = useLiveQuery(() => db.tareas.get(id), [id])
@@ -37,12 +38,13 @@ export default function Ficha({ id, onClose: cerrar, onOpen: abrir }: { id: stri
   }, [sucio])
   const onClose = () => { if (puedoSalir()) cerrar() }
   const onOpen = (x: string) => { if (puedoSalir()) { setEd(null); abrir(x) } }
-  const [tag, setTag] = useState(''), [tema, setTema] = useState('')
+  const [tag, setTag] = useState(''), [tema, setTema] = useState(''), [col, setCol] = useState('')
   const [verHist, setVerHist] = useState(false)
   const [campo, setCampo] = useState(false)
   const aside = useRef<HTMLElement>(null)
   useFocusTrap(aside)
   useEscape(() => { if (!campo) onClose() })
+  const colecciones = [...new Set((useLiveQuery(() => db.tareas.toArray(), []) ?? []).flatMap(x => x.colecciones ?? []))].sort()
   if (!t) return null
   const act = ed ?? t
   const editar = (n: Tarea) => { if (!ed) base.current = t; setEd(n) }
@@ -88,7 +90,8 @@ export default function Ficha({ id, onClose: cerrar, onOpen: abrir }: { id: stri
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
         <div className={'flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-lg font-bold uppercase tracking-wide ' + bandaSeccion(act.seccion)}>{nombreSeccion(act.seccion)}
           <select className="btn !text-tinta" aria-label="Parte de la sesión" value={act.seccion} onChange={e => { const v = e.target.value; ed ? upd('seccion', v) : guardarTarea({ ...t, seccion: v }, 'parte de la sesión') }}>{[...new Set([...SECCIONES, act.seccion])].map(x => <option key={x} value={x}>{x ? x.charAt(0) + x.slice(1).toLowerCase() : 'Sin asignar'}</option>)}</select></div>
-        {t.grafico && <ImagenAmpliable src={t.grafico} alt="Esquema de la tarea" className="max-h-80 rounded-lg border border-linea" />}
+        {t.grafico && <ConMovimiento key={id} campograma={t.campograma}><ImagenAmpliable src={t.grafico} alt="Esquema de la tarea" className="max-h-80 rounded-lg border border-linea" /></ConMovimiento>}
+        {!ed && enlaceVideo(t.video) && <a className="btn w-fit" href={enlaceVideo(t.video)!} target="_blank" rel="noopener noreferrer">▶ Ver vídeo</a>}
         {t.grafico && t.campograma && <Leyenda />}
         {!t.grafico && <p className="rounded-lg border border-dashed border-linea p-3 text-sm text-suave">Sin esquema gráfico.</p>}
         {!ed && <button className="btn" onClick={() => setCampo(true)}>{t.grafico ? 'Editar / redibujar esquema' : 'Dibujar esquema'}</button>}
@@ -107,12 +110,19 @@ export default function Ficha({ id, onClose: cerrar, onOpen: abrir }: { id: stri
             </div>
           </section>
         })()}
+        {!ed && (() => {
+          const mias = t.colecciones ?? [], poner = (xs: string[]) => guardarTarea({ ...t, colecciones: xs }, 'colección')
+          return <section><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-suave">Mis colecciones</h3>
+            <div className="flex flex-wrap items-center gap-1.5">{colecciones.map(x => <button key={x} className={'chip ' + (mias.includes(x) ? 'chip-on' : '')} aria-pressed={mias.includes(x)} onClick={() => poner(mias.includes(x) ? mias.filter(y => y !== x) : [...mias, x])}>{x}</button>)}
+              <form onSubmit={async e => { e.preventDefault(); const v = col.trim(); if (v && !mias.includes(v)) await poner([...mias, v]); setCol('') }}>
+                <input className="rounded-full border border-linea px-2.5 py-0.5 text-xs outline-none" placeholder="+ nueva colección" aria-label="Añadir a una colección nueva" value={col} onChange={e => setCol(e.target.value)} /></form></div></section>
+        })()}
         <div className="flex flex-wrap items-center gap-1.5">
           {act.etiquetas.map(e => <span key={e} className="chip">{e}<button className="ml-1" onClick={() => guardarTarea({ ...t, etiquetas: t.etiquetas.filter(x => x !== e) }, 'etiqueta')} aria-label={'Quitar ' + e}>×</button></span>)}
           <form onSubmit={async e => { e.preventDefault(); const v = tag.trim(); if (v && !t.etiquetas.includes(v)) await guardarTarea({ ...t, etiquetas: [...t.etiquetas, v] }, 'etiqueta'); setTag('') }}>
             <input className="rounded-full border border-linea px-2.5 py-0.5 text-xs outline-none" placeholder="+ etiqueta" aria-label="Añadir etiqueta" value={tag} onChange={e => setTag(e.target.value)} /></form>
         </div>
-        {APARTADOS.filter(({ k }) => ed || String(t[k] ?? '').trim()).map(({ k, t: titulo, largo }) => (
+        {APARTADOS.filter(({ k }) => ed || (String(t[k] ?? '').trim() && !(k === 'video' && enlaceVideo(t.video)))).map(({ k, t: titulo, largo }) => (
           <section key={k}>
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-suave">{titulo}</h3>
             {ed ? (largo ? <textarea className="input min-h-24" value={String(act[k] ?? '')} onChange={e => upd(k, e.target.value)} /> : <input className="input" value={String(act[k] ?? '')} onChange={e => upd(k, e.target.value)} />)

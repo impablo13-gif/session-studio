@@ -1,5 +1,6 @@
 import type { Sesion, Tarea, Valoracion } from './db'
 import { hoyISO, isoLocal } from './fecha'
+import { textoSeries } from './series'
 
 export const aMin = (h?: string) => { const m = /^(\d{1,2}):(\d{2})$/.exec(h ?? ''); return m ? +m[1] * 60 + +m[2] : null }
 export const aHora = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
@@ -65,11 +66,18 @@ export const diasDesde = (iso: string) => { const h = new Date(); h.setHours(12,
 
 /** Fecha ISO desplazada n días (mediodía para no saltar por el cambio de hora). */
 export const sumarDias = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoLocal(d) }
+/** Lunes de la semana de esa fecha. */
+export const lunes = (iso: string) => { const d = new Date((iso || hoyISO()) + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoLocal(d) }
+/** Enlace de vídeo que se puede abrir, o null. Solo http(s): lo demás (javascript:, data:) se descarta. */
+export function enlaceVideo(v?: string): string | null {
+  const x = (v ?? '').trim(); if (!x) return null
+  try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(x) ? x : 'https://' + x); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.href : null } catch { return null }
+}
 /** Sesión en texto plano para mandarla por WhatsApp o correo al cuerpo técnico. */
 export function textoSesion(s: Sesion): string {
   const h = horario(s)
   const cab = [s.fecha.split('-').reverse().join('/'), s.horaInicio, s.lugar, s.equipo].filter(Boolean).join(' · ')
-  const bloques = s.bloques.filter(b => b.tareas.length).map(b => `\n*${b.nombre}*\n` + b.tareas.map(t => `• ${h?.tareas[t.uid] ? h.tareas[t.uid].ini + ' ' : ''}${t.snapshot.nombre || '(sin nombre)'}${t.duracionMin != null ? ` (${t.duracionMin}')` : ''}`).join('\n'))
+  const bloques = s.bloques.filter(b => b.tareas.length).map(b => `\n*${b.nombre}*\n` + b.tareas.map(t => `• ${h?.tareas[t.uid] ? h.tareas[t.uid].ini + ' ' : ''}${t.snapshot.nombre || '(sin nombre)'}${t.duracionMin != null ? ` (${t.duracionMin}'${t.series ? `, ${textoSeries(t.series)}` : ''})` : ''}`).join('\n'))
   return [`*${s.nombre || 'Sesión'}*`, cab, s.objetivoPrincipal && `Objetivo: ${s.objetivoPrincipal}`, materialDe(s) && `Material: ${materialDe(s)}`].filter(Boolean).join('\n') + (bloques.length ? '\n' + bloques.join('\n') : '')
 }
 

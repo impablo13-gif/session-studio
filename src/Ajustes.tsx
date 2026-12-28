@@ -42,8 +42,8 @@ export default function Ajustes() {
         await restaurarExacta(c); setMsg('La app está ahora como en la copia.'); return
       }
       const p = planRestaurar(local, c)
-      if (!p.sesiones.length && !p.tareas.length) { setMsg('No hay nada que recuperar: lo que tienes es igual o más reciente que la copia.'); return }
-      if (!confirm(`Se recuperan ${p.sesiones.length} sesiones y ${p.tareas.length} tareas que faltan aquí o están más al día en la copia. Lo que tengas más reciente no cambia.${dan} Podrás deshacerlo. ¿Continuar?`)) return
+      if (!p.sesiones.length && !p.tareas.length && !p.cambianObjetivos) { setMsg('No hay nada que recuperar: lo que tienes es igual o más reciente que la copia.'); return }
+      if (!confirm(`Se recuperan ${p.sesiones.length} sesiones y ${p.tareas.length} tareas que faltan aquí o están más al día en la copia${p.cambianObjetivos ? ', y objetivos de la semana' : ''}. Lo que tengas más reciente no cambia.${dan} Podrás deshacerlo. ¿Continuar?`)) return
       await aplicarJuntar(p); setMsg('Copia restaurada.')
     } catch (e: any) { setMsg('Error: ' + e.message) }
   }
@@ -58,8 +58,8 @@ export default function Ajustes() {
     try {
       const p = planJuntar(await datosLocales(), validarCopia(JSON.parse(await file.text())))
       const quitan = p.quitarSesiones.length + p.quitarTareas.length
-      if (!p.sesiones.length && !p.tareas.length && !quitan) { setMsg('No hay nada más nuevo en ese archivo.'); return }
-      if (!confirm(`Del otro dispositivo llegan ${p.sesiones.length} sesiones y ${p.tareas.length} tareas nuevas o más recientes${quitan ? `, y se quitan ${p.quitarSesiones.length} sesiones y ${p.quitarTareas.length} tareas que borraste allí` : ''}. Si algo cambió en los dos, se queda lo más reciente. Podrás deshacerlo. ¿Continuar?`)) return
+      if (!p.sesiones.length && !p.tareas.length && !quitan && !p.cambianObjetivos) { setMsg('No hay nada más nuevo en ese archivo.'); return }
+      if (!confirm(`Del otro dispositivo llegan ${p.sesiones.length} sesiones y ${p.tareas.length} tareas nuevas o más recientes${quitan ? `, y se quitan ${p.quitarSesiones.length} sesiones y ${p.quitarTareas.length} tareas que borraste allí` : ''}${p.cambianObjetivos ? ', y objetivos de la semana' : ''}. Si algo cambió en los dos, se queda lo más reciente. Podrás deshacerlo. ¿Continuar?`)) return
       await aplicarJuntar(p); setMsg('Datos juntados.')
     } catch (e: any) { setMsg('Error: ' + e.message) }
   }

@@ -3,9 +3,9 @@ import { alternativas } from './sinonimos'
 import { encaja, temasDe } from './plan'
 export const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 export const formato = (t: Tarea) => { const m = norm(t.nombre).match(/(\d)\s*(?:vs|v)\s*(\d)/); return m ? `${m[1]} vs ${m[2]}` : '' }
-export interface Filtros { q: string; secciones: string[]; estados: string[]; etiquetas: string[]; temas: string[]; formatos: string[]; soloGrafico: boolean; soloFav: boolean; verArchivadas: boolean; verDuplicadas: boolean; durMin: number | null; durMax: number | null; material: string; jugMax: number | null }
-export const sinFiltros: Filtros = { q: '', secciones: [], estados: [], etiquetas: [], temas: [], formatos: [], soloGrafico: false, soloFav: false, verArchivadas: false, verDuplicadas: false, durMin: null, durMax: null, material: '', jugMax: null }
-export const nFiltros = (f: Filtros) => f.secciones.length + f.estados.length + f.etiquetas.length + f.temas.length + f.formatos.length + +f.soloGrafico + +f.soloFav + +f.verArchivadas + +f.verDuplicadas + +(f.durMin != null) + +(f.durMax != null) + +!!f.material.trim() + +(f.jugMax != null)
+export interface Filtros { q: string; colecciones: string[]; secciones: string[]; estados: string[]; etiquetas: string[]; temas: string[]; formatos: string[]; soloGrafico: boolean; soloFav: boolean; verArchivadas: boolean; verDuplicadas: boolean; durMin: number | null; durMax: number | null; material: string; jugMax: number | null }
+export const sinFiltros: Filtros = { q: '', colecciones: [], secciones: [], estados: [], etiquetas: [], temas: [], formatos: [], soloGrafico: false, soloFav: false, verArchivadas: false, verDuplicadas: false, durMin: null, durMax: null, material: '', jugMax: null }
+export const nFiltros = (f: Filtros) => f.colecciones.length + f.secciones.length + f.estados.length + f.etiquetas.length + f.temas.length + f.formatos.length + +f.soloGrafico + +f.soloFav + +f.verArchivadas + +f.verDuplicadas + +(f.durMin != null) + +(f.durMax != null) + +!!f.material.trim() + +(f.jugMax != null)
 
 const campos: [keyof Tarea, number][] = [['nombre', 6], ['objetivos', 3], ['descripcion', 1.5], ['observaciones', 1], ['reglas', 1], ['consignas', 1], ['variables', 1], ['progresiones', 1], ['material', 1], ['jugadores', 1]]
 /** Las palabras poco frecuentes en la biblioteca pesan más ("pivote" distingue más que "jugadores"). */
@@ -44,6 +44,7 @@ export function buscar(ts: Tarea[], f: Filtros): Tarea[] {
     if (t.archivada && !f.verArchivadas) continue
     if (t.estado === 'duplicada' && !f.verDuplicadas) continue
     if (f.secciones.length && !f.secciones.includes(t.seccion || '—')) continue
+    if (f.colecciones.length && !f.colecciones.some(c => t.colecciones?.includes(c))) continue
     if (f.estados.length && !f.estados.includes(t.estado)) continue
     if (f.etiquetas.length && !f.etiquetas.every(e => t.etiquetas.includes(e))) continue
     if (f.temas.length) { const x = temasDe(t); if (!f.temas.every(e => x.includes(e))) continue }

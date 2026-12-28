@@ -1,8 +1,11 @@
+import { validarSeries, type Series } from './series'
 import Dexie, { type Table } from 'dexie'
 import { hoyISO } from './fecha'
 
 export type Estado = 'extraida_completa' | 'extraida_parcialmente' | 'duplicada' | 'pendiente_revision' | 'revisada' | 'manual'
 export interface Tarea {
+  colecciones?: string[]     // carpetas propias del entrenador
+  video?: string             // enlace a un vídeo
   id: string
   nombre: string
   descripcion: string
@@ -34,11 +37,14 @@ export interface Tarea {
 export interface Historial { id?: number; tareaId: string; ts: number; motivo: string; snapshot: Tarea }
 // Sesión: documento anidado; cada tarea incorporada lleva una COPIA (snapshot) → adaptar/archivar no altera el original ni la sesión.
 export type Valoracion = 'repetir' | 'cambiar' | 'descartar'
-export interface SesionTarea { segReales?: number /* cronometrado en el modo pista */; valoracion?: Valoracion; nota?: string; uid: string; tareaId: string | null; snapshot: Tarea; duracionMin: number | null; adaptacion: string; tipo: 'biblioteca' | 'adaptada' | 'generada'; justificacion?: string }
+export interface SesionTarea { series?: Series; segReales?: number /* cronometrado en el modo pista */; valoracion?: Valoracion; nota?: string; uid: string; tareaId: string | null; snapshot: Tarea; duracionMin: number | null; adaptacion: string; tipo: 'biblioteca' | 'adaptada' | 'generada'; justificacion?: string }
 export interface Bloque { pausaMin?: number | null; pausaSegReales?: number; uid: string; nombre: string; objetivo: string; duracionMin: number | null; observaciones: string; tareas: SesionTarea[] }
 /** Los nombres solo están en `ajustes` («plantel») de este dispositivo; la sesión guarda identificadores. */
 export interface Jugador { id: string; nombre: string; portero: boolean }
-export interface Sesion { asistencia?: string[]; equipos?: string[][]; horaInicio?: string; porteros?: number | null; material?: string /* sin definir = reunido de las tareas */; intensidad?: string; balance?: string; id: string; nombre: string; fecha: string; equipo: string; categoria: string; temporada: string; microciclo: string; jugadores: number | null; objetivoPrincipal: string; observaciones: string; origen?: 'manual' | 'ia'; plantilla?: boolean; justificacion?: string; dia?: string; duracionPrevista?: number | null; entrenadores?: string; lugar?: string; bloques: Bloque[]; creada: number; modificada: number }
+/** Minutos que se quieren dedicar a cada contenido en una semana. `ts`: cuándo se fijó. */
+export interface Objetivo { temas: Record<string, number>; ts: number }
+export type Objetivos = Record<string, Objetivo> // por lunes de la semana
+export interface Sesion { rpe?: number /* esfuerzo percibido, 1 a 10 */; asistencia?: string[]; equipos?: string[][]; horaInicio?: string; porteros?: number | null; material?: string /* sin definir = reunido de las tareas */; intensidad?: string; balance?: string; id: string; nombre: string; fecha: string; equipo: string; categoria: string; temporada: string; microciclo: string; jugadores: number | null; objetivoPrincipal: string; observaciones: string; origen?: 'manual' | 'ia'; plantilla?: boolean; justificacion?: string; dia?: string; duracionPrevista?: number | null; entrenadores?: string; lugar?: string; bloques: Bloque[]; creada: number; modificada: number }
 export interface Ajuste { clave: string; valor: unknown }
 
 class StudioDB extends Dexie {
@@ -137,12 +143,13 @@ export function actualizada(t: Tarea, datos: Partial<Tarea>): Tarea | null {
   return grafico === t.grafico && seccion === t.seccion && campograma === t.campograma ? null : { ...t, grafico, seccion, ...(campograma ? { campograma } : {}) }
 }
 export async function exportarTodo() {
-  return { formato: 'session-studio-copia', version: 1, fecha: new Date().toISOString(), tareas: await db.tareas.toArray(), sesiones: await db.sesiones.toArray(), historial: await db.historial.toArray(), borradas: await leerBorradas(), plantel: await leerPlantel() }
+  return { formato: 'session-studio-copia', version: 1, fecha: new Date().toISOString(), tareas: await db.tareas.toArray(), sesiones: await db.sesiones.toArray(), historial: await db.historial.toArray(), borradas: await leerBorradas(), plantel: await leerPlantel(), objetivos: await leerObjetivos() }
 }
 
 /** Registro de eliminaciones (id → cuándo), para que al juntar dos dispositivos lo borrado no reaparezca. */
 export const leerBorradas = async () => ((await db.ajustes.get('borradas'))?.valor ?? {}) as Record<string, number>
 export const leerPlantel = async () => ((await db.ajustes.get('plantel'))?.valor ?? []) as Jugador[]
+export const leerObjetivos = async () => ((await db.ajustes.get('objetivos'))?.valor ?? {}) as Objetivos
 export async function marcarBorrada(id: string, borrada = true) {
   const m = await leerBorradas()
   if (borrada) m[id] = Date.now(); else delete m[id]
@@ -154,15 +161,17 @@ export const nuevaSesion = (): Sesion => ({ id: uid(), nombre: 'Nueva sesión', 
 export const tareaEnSesion = (t: Tarea): SesionTarea => ({ uid: uid(), tareaId: t.id, snapshot: structuredClone(t), duracionMin: t.duracionMin, adaptacion: '', tipo: 'biblioteca' })
 
 /** Valida y normaliza una copia de seguridad antes de restaurarla (evita que un JSON dañado rompa la app). */
-export function validarCopia(d: any): { tareas: Tarea[]; sesiones: Sesion[]; historial: Historial[]; borradas: Record<string, number>; plantel: Jugador[]; descartadas: number } {
+export function validarCopia(d: any): { tareas: Tarea[]; sesiones: Sesion[]; historial: Historial[]; borradas: Record<string, number>; plantel: Jugador[]; objetivos: Objetivos; descartadas: number } {
   if (!d || d.formato !== 'session-studio-copia' || !Array.isArray(d.tareas) || !Array.isArray(d.sesiones)) throw new Error('No es una copia válida de Session Studio')
   let descartadas = 0
-  const tareas = d.tareas.filter((t: any) => (typeof t?.id === 'string' && t.id) ? true : (descartadas++, false)).map((t: any) => nuevaTarea({ ...t, etiquetas: Array.isArray(t.etiquetas) ? t.etiquetas.map(String) : [], temas: Array.isArray(t.temas) ? t.temas.map(String) : undefined, camposFaltantes: Array.isArray(t.camposFaltantes) ? t.camposFaltantes : [], relaciones: Array.isArray(t.relaciones) ? t.relaciones : [] }))
-  const sesiones = d.sesiones.filter((s: any) => (typeof s?.id === 'string' && Array.isArray(s.bloques)) ? true : (descartadas++, false)).map((s: any) => ({ ...nuevaSesion(), ...s, asistencia: Array.isArray(s.asistencia) ? s.asistencia : undefined, equipos: Array.isArray(s.equipos) && s.equipos.every(Array.isArray) ? s.equipos : undefined, bloques: s.bloques.map((b: any) => ({ uid: b?.uid ?? uid(), nombre: String(b?.nombre ?? ''), objetivo: String(b?.objetivo ?? ''), duracionMin: Number.isFinite(b?.duracionMin) ? b.duracionMin : null, pausaMin: Number.isFinite(b?.pausaMin) ? b.pausaMin : null, ...(Number.isFinite(b?.pausaSegReales) ? { pausaSegReales: b.pausaSegReales } : {}), observaciones: String(b?.observaciones ?? ''), tareas: (Array.isArray(b?.tareas) ? b.tareas : []).filter((t: any) => t?.snapshot && typeof t.snapshot.id === 'string').map((t: any) => ({ ...t, snapshot: nuevaTarea(t.snapshot), uid: t.uid ?? uid(), adaptacion: String(t.adaptacion ?? '') })) })) }))
+  const tareas = d.tareas.filter((t: any) => (typeof t?.id === 'string' && t.id) ? true : (descartadas++, false)).map((t: any) => nuevaTarea({ ...t, etiquetas: Array.isArray(t.etiquetas) ? t.etiquetas.map(String) : [], temas: Array.isArray(t.temas) ? t.temas.map(String) : undefined, colecciones: Array.isArray(t.colecciones) ? t.colecciones.map(String) : undefined, video: typeof t.video === 'string' ? t.video : undefined, camposFaltantes: Array.isArray(t.camposFaltantes) ? t.camposFaltantes : [], relaciones: Array.isArray(t.relaciones) ? t.relaciones : [] }))
+  const sesiones = d.sesiones.filter((s: any) => (typeof s?.id === 'string' && Array.isArray(s.bloques)) ? true : (descartadas++, false)).map((s: any) => ({ ...nuevaSesion(), ...s, rpe: Number.isInteger(s.rpe) && s.rpe >= 1 && s.rpe <= 10 ? s.rpe : undefined, asistencia: Array.isArray(s.asistencia) ? s.asistencia : undefined, equipos: Array.isArray(s.equipos) && s.equipos.every(Array.isArray) ? s.equipos : undefined, bloques: s.bloques.map((b: any) => ({ uid: b?.uid ?? uid(), nombre: String(b?.nombre ?? ''), objetivo: String(b?.objetivo ?? ''), duracionMin: Number.isFinite(b?.duracionMin) ? b.duracionMin : null, pausaMin: Number.isFinite(b?.pausaMin) ? b.pausaMin : null, ...(Number.isFinite(b?.pausaSegReales) ? { pausaSegReales: b.pausaSegReales } : {}), observaciones: String(b?.observaciones ?? ''), tareas: (Array.isArray(b?.tareas) ? b.tareas : []).filter((t: any) => t?.snapshot && typeof t.snapshot.id === 'string').map((t: any) => ({ ...t, series: validarSeries(t.series), snapshot: nuevaTarea(t.snapshot), uid: t.uid ?? uid(), adaptacion: String(t.adaptacion ?? '') })) })) }))
   const historial = (Array.isArray(d.historial) ? d.historial : []).filter((h: any) => typeof h?.tareaId === 'string' && h?.snapshot?.id).map(({ id: _omit, ...h }: any) => h)
   const borradas = Object.fromEntries(Object.entries(d.borradas && typeof d.borradas === 'object' ? d.borradas : {}).filter(([, v]) => Number.isFinite(v))) as Record<string, number>
   const plantel = (Array.isArray(d.plantel) ? d.plantel : []).filter((j: any) => typeof j?.id === 'string' && typeof j?.nombre === 'string').map((j: any): Jugador => ({ id: j.id, nombre: j.nombre, portero: !!j.portero }))
-  return { tareas, sesiones, historial, borradas, plantel, descartadas }
+  const objetivos: Objetivos = Object.fromEntries(Object.entries(d.objetivos && typeof d.objetivos === 'object' ? d.objetivos : {}).filter(([, o]: [string, any]) => Number.isFinite(o?.ts) && o.temas && typeof o.temas === 'object')
+    .map(([k, o]: [string, any]) => [k, { ts: o.ts, temas: Object.fromEntries(Object.entries(o.temas).filter(([, m]) => Number.isFinite(m))) as Record<string, number> }]))
+  return { tareas, sesiones, historial, borradas, plantel, objetivos, descartadas }
 }
 
 /** Añade la tarea a una sesión ('nueva' crea una). La sección decide el bloque; si no encaja, parte principal o el primero. */

@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { nuevaSesion, nuevaTarea, tareaEnSesion, validarCopia, type Sesion } from '../src/db'
+import { copiarSesion } from '../src/copias'
+import { carga, cargaPorSemana, historialAsistencia } from '../src/evolucion'
+import { planJuntar } from '../src/juntar'
+import { enlaceVideo, textoSesion } from '../src/plan'
+import { pasos } from '../src/pista'
+import { aplicarRecorte, minutosPausas, proponerRecorte } from '../src/recorte'
+import { buscar, sinFiltros } from '../src/search'
+import { faseSerie, minSeries, segSeries, textoSeries } from '../src/series'
+import { anadirPosicion, cambiarEnPosicion, enInstante, enPosicion, quitarPosicion } from '../src/campograma/movimiento'
+
+const con = (fecha: string, mins: number[], extra: Partial<Sesion> = {}): Sesion => { const s = { ...nuevaSesion(), fecha, ...extra }; s.bloques[1].tareas = mins.map(m => tareaEnSesion(nuevaTarea({ nombre: 'T' + m, duracionMin: m }))); return s }
+const copia = (p: any) => validarCopia({ formato: 'session-studio-copia', tareas: [], sesiones: [], ...JSON.parse(JSON.stringify(p)) })
+const x = { n: 4, trabajo: 3, descanso: 1 }
+
+describe('series', () => {
+  it('no cuenta descanso tras la última', () => { expect([segSeries(x), minSeries(x), textoSeries(x), minSeries({ n: 3, trabajo: 1.5, descanso: 0 })]).toEqual([900, 15, "4 × 3' (descanso 1')", 5]) })
+  it('sabe en qué serie va y cuánto le queda', () => {
+    expect(faseSerie(x, 0)).toEqual({ serie: 1, descansa: false, quedan: 180 }); expect(faseSerie(x, 180)).toEqual({ serie: 1, descansa: true, quedan: 60 })
+    expect(faseSerie(x, 240)).toEqual({ serie: 2, descansa: false, quedan: 180 }); expect(faseSerie(x, 899)).toEqual({ serie: 4, descansa: false, quedan: 1 }); expect(faseSerie(x, 900)).toBeNull()
+  })
+  it('marca el cronómetro, sale en el texto, se copia y sobrevive a la copia de seguridad', () => {
+    const s = con('2026-12-01', [15]); s.bloques[1].tareas[0].series = x
+    expect(pasos(s)[0].plan).toBe(900); expect(textoSesion(s)).toContain('4 × 3'); expect(copiarSesion(s).bloques[1].tareas[0].series).toEqual(x)
+    expect(copia({ sesiones: [s] }).sesiones[0].bloques[1].tareas[0].series).toEqual(x)
+    ;(s.bloques[1].tareas[0] as any).series = { n: 0, trabajo: 'a' }; expect(copia({ sesiones: [s] }).sesiones[0].bloques[1].tareas[0].series).toBeUndefined()
+  })
+})
+describe('recorte', () => {
+  it('reparte el recorte y cuenta las pausas', () => {
+    const s = con('2026-12-01', [40, 20, 20]); s.bloques[1].pausaMin = 5; s.bloques[2].tareas = [tareaEnSesion(nuevaTarea({ duracionMin: 5 }))]
+    expect(minutosPausas(s)).toBe(5); const r = proponerRecorte(s, 70); aplicarRecorte(s, r)
+    const m = s.bloques.flatMap(b => b.tareas.map(t => t.duracionMin!)); expect(m.reduce((a, b) => a + b, 0) + 5).toBe(70); expect(m[0]).toBeGreaterThan(m[1]); expect(m[3]).toBeGreaterThanOrEqual(3)
+  })
+  it('quita series enteras y no baja de la mitad', () => {
+    const s = con('2026-12-01', [15, 10]); s.bloques[1].tareas[0].series = x; aplicarRecorte(s, proponerRecorte(s, 1))
+    expect(s.bloques[1].tareas.map(t => [t.duracionMin, t.series?.n])).toEqual([[7, 2], [5, undefined]])
+  })
+  it('no quita una serie si no ahorra ningún minuto', () => { const s = con('2026-12-01', [1, 10]); s.bloques[1].tareas[0].series = { n: 2, trabajo: 0.1, descanso: 0 }; expect(Object.values(proponerRecorte(s, 8))).toEqual([2, 7]) })
+  it('si cabe, no toca nada', () => { const s = con('2026-12-01', [10]); expect(Object.values(proponerRecorte(s, 60))).toEqual([10]) })
+})
+describe('colecciones y vídeo', () => {
+  it('filtra por cualquiera de las elegidas', () => {
+    const ts = [nuevaTarea({ id: 'a', colecciones: ['MD-1'] }), nuevaTarea({ id: 'b', colecciones: ['Salida'] }), nuevaTarea({ id: 'c' })]
+    expect(buscar(ts, { ...sinFiltros, colecciones: ['MD-1', 'Salida'] }).map(t => t.id).sort()).toEqual(['a', 'b']); expect(copia({ tareas: ts }).tareas[0].colecciones).toEqual(['MD-1'])
+  })
+  it('solo abre enlaces web', () => { expect(['youtu.be/abc', 'https://x.com/v', 'javascript:alert(1)', 'data:text/html,x', 'nota suelta', ''].map(enlaceVideo)).toEqual(['https://youtu.be/abc', 'https://x.com/v', null, null, null, null]) })
+})
+describe('objetivo de la semana', () => {
+  it('al juntar gana el más reciente y la copia antigua no borra nada', () => {
+    const d = (objetivos?: any) => ({ tareas: [], sesiones: [], historial: [], borradas: {}, objetivos }), a = { temas: { Defensa: 40 }, ts: 1 }, b = { temas: { Defensa: 20 }, ts: 2 }
+    expect(planJuntar(d({ l: a }), d({ l: b }))).toMatchObject({ objetivos: { l: b }, cambianObjetivos: true }); expect(planJuntar(d({ l: b }), d({ l: a }))).toMatchObject({ objetivos: { l: b }, cambianObjetivos: false })
+    expect(planJuntar(d({ l: a }), copia({}))).toMatchObject({ objetivos: { l: a }, cambianObjetivos: false }); expect(copia({ objetivos: { l: a, roto: 3 } }).objetivos).toEqual({ l: a })
+  })
+})
+describe('campograma con posiciones', () => {
+  const d0 = { elements: [{ id: 'a', x: 0, y: 0, color: 'rojo' }, { id: 'b', x: 50, y: 50, color: 'azul' }], arrows: [], zones: [] }
+  const mueve = (d: any, k: number, id: string, p: any) => cambiarEnPosicion(d, k, { elements: enPosicion(d, k).elements.map((e: any) => (e.id === id ? { ...e, ...p } : e)) })
+  const d = mueve(anadirPosicion(d0), 1, 'a', { x: 100 })
+  it('mover en la 2 no cambia la 1; lo que no se mueve sigue a la 1', () => {
+    expect([d.elements[0].x, enPosicion(d, 1).elements[0].x]).toEqual([0, 100]); expect(enPosicion(mueve(d, 0, 'b', { x: 60 }), 1).elements[1].x).toBe(60)
+    expect(mueve(d, 1, 'a', { color: 'verde' }).elements[0]).toMatchObject({ x: 0, color: 'verde' })
+  })
+  it('quitar una posición no mueve la siguiente; altas y bajas van a todas', () => {
+    const t = mueve(anadirPosicion(d), 2, 'b', { y: 0 }), q = quitarPosicion(t, 1); expect(enPosicion(q, 1).elements).toEqual(enPosicion(t, 2).elements)
+    expect(enPosicion(cambiarEnPosicion(d, 1, { elements: [] }), 0).elements).toEqual([])
+  })
+  it('anima de una a otra y vuelve a empezar', () => { expect([0, 1300, 2000, 4000].map(ms => enInstante(d, ms).elements[0].x)).toEqual([0, 50, 100, 0]) })
+})
+describe('carga y asistencia', () => {
+  it('usa los minutos reales, luego los previstos y, en un partido, la duración', () => {
+    const s = con('2026-12-01', [20, 10], { rpe: 5 }); s.bloques[1].tareas[0].segReales = 30 * 60
+    expect([carga(s), carga({ ...s, rpe: undefined }), carga(con('2026-12-01', [], { rpe: 8, duracionPrevista: 60 })), carga(con('2026-12-01', [], { rpe: 8 }))]).toEqual([200, null, 480, null])
+    expect(copiarSesion(s).rpe).toBeUndefined(); expect(copiarSesion(s, {}, true).rpe).toBe(5); expect(copia({ sesiones: [{ ...s, rpe: 99 }] }).sesiones[0].rpe).toBeUndefined()
+  })
+  it('agrupa por semana sin lo futuro ni plantillas', () => {
+    expect(cargaPorSemana([con('2026-12-21', [10], { rpe: 5 }), con('2026-12-27', [10]), con('2026-12-30', [10], { rpe: 9 }), con('2026-12-22', [10], { rpe: 9, plantilla: true })], '2026-12-28')).toEqual([{ lunes: '2026-12-21', carga: 50, con: 1, sin: 1 }])
+  })
+  it('cuenta desde el primer día de cada uno y marca ausencias seguidas', () => {
+    const j = (id: string) => ({ id, nombre: id, portero: false }), s = (fecha: string, asistencia?: string[]) => ({ ...nuevaSesion(), fecha, asistencia })
+    const h = historialAsistencia([s('2026-12-04', ['a', 'c']), s('2026-12-01', ['a', 'b']), s('2026-12-02', ['a']), s('2026-12-03'), s('2027-01-01', ['b'])], ['a', 'b', 'c', 'd'].map(j), '2026-12-28')
+    expect(h.map(q => [q.jugador.id, q.vino, q.total, q.pct, q.racha])).toEqual([['d', 0, 3, 0, 3], ['b', 1, 3, 33, 2], ['a', 3, 3, 100, 0], ['c', 1, 1, 100, 0]])
+  })
+})

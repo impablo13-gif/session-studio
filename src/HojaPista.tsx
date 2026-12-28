@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { Sesion } from './db'
 import { detalles, horario, materialDe } from './plan'
+import { textoSeries } from './series'
 
 /** Toda la sesión en un A4: esquemas grandes en rejilla y lo justo de texto. En pantalla estrecha se lee en una columna. */
 export default function HojaPista({ s }: { s: Sesion }) {
@@ -18,7 +19,7 @@ export default function HojaPista({ s }: { s: Sesion }) {
       <ol className="rejilla-pista mt-2 gap-2" style={{ '--filas': filas } as CSSProperties}>
         {tareas.map(({ t, bloque }, i) => (
           <li key={t.uid} className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-linea p-1.5">
-            <div className="flex justify-between gap-2 text-[11px] text-suave"><span className="truncate">{bloque}</span><b className="shrink-0 text-tinta">{h?.tareas[t.uid]?.ini} {t.duracionMin != null && `${t.duracionMin}'`}</b></div>
+            <div className="flex justify-between gap-2 text-[11px] text-suave"><span className="truncate">{bloque}</span><b className="shrink-0 text-tinta">{h?.tareas[t.uid]?.ini} {t.duracionMin != null && `${t.duracionMin}'`}{t.series && ` · ${textoSeries(t.series)}`}</b></div>
             <div className="line-clamp-2 text-sm font-bold leading-tight">{i + 1}. {t.snapshot.nombre || '(sin nombre)'}</div>
             {t.snapshot.grafico && <img src={t.snapshot.grafico} alt={`Esquema de ${t.snapshot.nombre}`} className="min-h-0 w-full flex-1 object-contain" />}
             <p className={'text-[11px] leading-snug ' + (!t.snapshot.grafico ? 'line-clamp-[9]' : filas > 3 ? 'line-clamp-2' : 'line-clamp-3')}>{t.adaptacion.trim() || t.snapshot.descripcion}</p>

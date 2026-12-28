@@ -2,13 +2,14 @@
 import type { Sesion, SesionTarea } from './db'
 import { aMin } from './plan'
 import { isoLocal } from './fecha'
+import { segSeries } from './series'
 
-export interface Paso { uid: string; bloque: string; min: number; t?: SesionTarea; seg: number } // sin `t` es la pausa tras el bloque
+export interface Paso { uid: string; bloque: string; min: number; t?: SesionTarea; seg: number; plan: number /* segundos que marca el cronómetro */ } // sin `t` es la pausa tras el bloque
 export function pasos(s: Sesion): Paso[] {
   const out: Paso[] = []
   s.bloques.forEach((b, i) => {
-    for (const t of b.tareas) out.push({ uid: t.uid, bloque: b.nombre, min: t.duracionMin ?? 0, t, seg: t.segReales ?? 0 })
-    if (b.pausaMin && out.length && s.bloques.slice(i + 1).some(x => x.tareas.length)) out.push({ uid: b.uid, bloque: b.nombre, min: b.pausaMin, seg: b.pausaSegReales ?? 0 })
+    for (const t of b.tareas) out.push({ uid: t.uid, bloque: b.nombre, min: t.duracionMin ?? 0, t, seg: t.segReales ?? 0, plan: t.series ? segSeries(t.series) : (t.duracionMin ?? 0) * 60 })
+    if (b.pausaMin && out.length && s.bloques.slice(i + 1).some(x => x.tareas.length)) out.push({ uid: b.uid, bloque: b.nombre, min: b.pausaMin, seg: b.pausaSegReales ?? 0, plan: b.pausaMin * 60 })
   })
   return out
 }

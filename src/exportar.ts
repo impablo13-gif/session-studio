@@ -1,6 +1,7 @@
 // Exportadores locales (sin servicios externos): PDF, Excel, PowerPoint y PNG. Las librerías pesadas se cargan solo al exportar.
 import type { Jugador, Sesion, Tarea } from './db'
 import { horario, listaDetalles, materialDe, minReales } from './plan'
+import { textoSeries } from './series'
 import { hoyISO } from './fecha'
 
 export interface Item { hora?: string; nota?: string; n: number; nombre: string; min: number | null; espacio: string; texto: string; objetivos: string; adaptacion: string; img: string | null; campo?: any }
@@ -24,7 +25,7 @@ export function docDeSesion(s: Sesion, plantel: Jugador[] = []): Doc {
     parrafos: ([['Objetivo principal', s.objetivoPrincipal], ['Justificación metodológica', s.justificacion ?? ''], ['Material', materialDe(s)], ['Observaciones', s.observaciones], ['Asistentes', nombres(s.asistencia)], ['Equipos', (s.equipos ?? []).map((e, i) => `${i + 1}) ${nombres(e)}`).filter(x => x.length > 3).join('  ')], ['Después de entrenar', s.balance ?? '']] as [string, string][]).filter(p => p[1]),
     bloques: s.bloques.map(b => ({
       nombre: b.nombre, hora: rango(h?.bloques[b.uid]), min: sum(b.tareas), objetivo: b.objetivo, obs: b.observaciones,
-      tareas: b.tareas.map((t, i) => ({ hora: rango(h?.tareas[t.uid]), nota: [minReales(t.segReales) && `Real: ${minReales(t.segReales)} min.`, t.nota?.trim()].filter(Boolean).join(' ') || undefined, n: i + 1, nombre: t.snapshot.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.snapshot.espacio, texto: conDetalles(t.snapshot), objetivos: t.snapshot.objetivos, adaptacion: t.adaptacion.trim(), img: t.snapshot.grafico, campo: t.snapshot.campograma })),
+      tareas: b.tareas.map((t, i) => ({ hora: rango(h?.tareas[t.uid]), nota: [minReales(t.segReales) && `Real: ${minReales(t.segReales)} min.`, t.nota?.trim()].filter(Boolean).join(' ') || undefined, n: i + 1, nombre: t.snapshot.nombre || '(sin nombre)', min: t.duracionMin, espacio: t.snapshot.espacio, texto: [t.series && `Series: ${textoSeries(t.series)}`, conDetalles(t.snapshot)].filter(Boolean).join('\n\n'), objetivos: t.snapshot.objetivos, adaptacion: t.adaptacion.trim(), img: t.snapshot.grafico, campo: t.snapshot.campograma })),
     })),
   }
 }

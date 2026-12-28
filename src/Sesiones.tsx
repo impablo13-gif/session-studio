@@ -7,11 +7,18 @@ import AnadirRapido from './AnadirRapido'
 import ModoPista from './ModoPista'
 import Ficha from './Ficha'
 import EditorCampograma from './campograma/Editor'
-import { hoyISO, isoLocal } from './fecha'
+import { hoyISO } from './fecha'
+import { minSeries, textoSeries, type Series } from './series'
+import { carga, minutosCarga } from './evolucion'
+import AjustarTiempo from './AjustarTiempo'
+import ObjetivoSemana from './ObjetivoSemana'
+import Seguimiento from './Seguimiento'
+import Dictar, { anexar } from './Dictar'
+import Rpe from './Rpe'
 import { copiarSemana, copiarSesion, duplicarTarea } from './copias'
 import { conHabituales } from './habituales'
 import { puedoSalir } from './cambios'
-import { listaDetalles, minReales, minutosPorTema, materialAuto, materialDe, encaja, pasaUso, temasDe, usoPorTarea, horario, avisoAsistencia, sumarDias, textoSesion, diaPartido, VALORACIONES, INTENSIDADES } from './plan'
+import { lunes, listaDetalles, minReales, minutosPorTema, materialAuto, materialDe, encaja, pasaUso, temasDe, usoPorTarea, horario, avisoAsistencia, sumarDias, textoSesion, diaPartido, VALORACIONES, INTENSIDADES } from './plan'
 import Alternativas from './Alternativas'
 import Mes from './Mes'
 import Asistencia from './Asistencia'
@@ -34,7 +41,6 @@ const total = (s: Sesion) => s.bloques.reduce((a, b) => a + sumaBloque(b), 0)
 const num = (v: string) => (v === '' ? null : Math.max(0, +v))
 
 /* ───────── Lista de sesiones ───────── */
-const lunes = (iso: string) => { const d = new Date((iso || hoyISO()) + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoLocal(d) }
 const etiquetaSemana = (iso: string) => `Semana del ${new Date(iso + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}`
 const resumenIntensidad = (ss: Sesion[]) => INTENSIDADES.map(i => [i, ss.filter(s => s.intensidad === i).length] as const).filter(x => x[1]).map(([i, n]) => `${i} ×${n}`).join(', ')
 /** Qué se trabajó en la semana, cuánto y la diferencia con la anterior. */
@@ -64,14 +70,14 @@ export default function Sesiones({ abrirId, onTema, onFoto }: { abrirId?: string
   const [seguir, setSeguir] = useState(false)
   const biblioteca = useLiveQuery(() => db.tareas.toArray(), []) ?? []
   const [msg, setMsg] = useState(''), [q, setQ] = useState('')
-  const [mes, setMes] = useState(() => localStorage.getItem('ss.mes') === '1')
+  const [vista, setVista] = useState(() => localStorage.getItem('ss.mes') || '') // '' lista, '1' mes, '2' seguimiento
   const crear = async () => { const s = conHabituales(); await db.sesiones.add(s); setId(s.id) }
   const duplicar = (s: Sesion) => db.sesiones.add(copiarSesion(s, { nombre: s.nombre + ' (copia)' }))
   const aPlantilla = async (s: Sesion) => { await db.sesiones.add(copiarSesion(s, { plantilla: true })); avisar('Guardada como plantilla') }
   const usar = async (p: Sesion) => { const c = copiarSesion(p, { plantilla: false, fecha: hoyISO() }); await db.sesiones.add(c); setId(c.id) }
   const borrar = async (s: Sesion) => { await db.sesiones.delete(s.id); await marcarBorrada(s.id); avisar(`Sesión «${s.nombre || 'sin nombre'}» eliminada`, async () => { await db.sesiones.put(s); await marcarBorrada(s.id, false) }) }
   const crearEn = async (fecha: string, partido: boolean) => { const s = conHabituales({ ...nuevaSesion(), fecha, ...(partido ? { nombre: 'Partido', intensidad: 'partido' } : {}) }); await db.sesiones.add(s); setId(s.id) }
-  const verMes = (v: boolean) => { setMes(v); localStorage.setItem('ss.mes', v ? '1' : '') }
+  const verVista = (v: string) => { setVista(v); localStorage.setItem('ss.mes', v) }
   const compartir = async (s: Sesion) => { const nombres = localStorage.getItem('ss.compartirNombres') === '1'; descargar(new Blob([JSON.stringify({ formato: 'session-studio-copia', version: 1, tareas: [], sesiones: [nombres ? s : sinNombres(s)], historial: [], ...(nombres ? { plantel: (await leerPlantel()).filter(j => s.asistencia?.includes(j.id)) } : {}) })], { type: 'application/json' }), `${(s.nombre || 'sesion').replace(/[^\w\-]+/g, '-')}.sesion`) }
   const importar = async (f: File) => {
     try { const c = validarCopia(JSON.parse(await f.text())); if (!c.sesiones.length) throw new Error('El archivo no contiene ninguna sesión'); for (const x of c.sesiones) await db.sesiones.add(copiarSesion(x, {}, true)); if (c.plantel.length && confirm(`El archivo trae los nombres de ${c.plantel.length} jugadores. ¿Añadirlos a tu lista?`)) await anadirAlPlantel(c.plantel); setMsg(`Importada${c.sesiones.length > 1 ? 's' : ''} ${c.sesiones.length} sesión${c.sesiones.length > 1 ? 'es' : ''}.`) } catch (e: any) { setMsg('No se pudo importar: ' + e.message) }
@@ -94,10 +100,10 @@ export default function Sesiones({ abrirId, onTema, onFoto }: { abrirId?: string
         <button className="btn" onClick={onFoto}><Camera size={17} aria-hidden /> Desde una foto</button>
         <label className="btn cursor-pointer">Importar sesión<input type="file" accept=".sesion,.json" hidden onChange={e => { e.target.files?.[0] && importar(e.target.files[0]); e.target.value = '' }} /></label>
         <button className="btn btn-p" onClick={crear}>+ Nueva sesión</button></div>
-      <div className="flex w-fit overflow-hidden rounded-lg border border-linea text-sm" role="group" aria-label="Vista de sesiones">{([[false, 'Lista'], [true, 'Mes']] as const).map(([v, l]) => <button key={l} className={'min-h-10 px-4 font-medium ' + (mes === v ? 'bg-pizarra text-white' : 'bg-hoja')} aria-pressed={mes === v} onClick={() => verMes(v)}>{l}</button>)}</div>
+      <div className="flex w-fit overflow-hidden rounded-lg border border-linea text-sm" role="group" aria-label="Vista de sesiones">{[['', 'Lista'], ['1', 'Mes'], ['2', 'Seguimiento']].map(([v, l]) => <button key={l} className={'min-h-10 px-4 font-medium ' + (vista === v ? 'bg-pizarra text-white' : 'bg-hoja')} aria-pressed={vista === v} onClick={() => verVista(v)}>{l}</button>)}</div>
       <AvisoCopia />
       {aMedias && <button className="btn btn-p w-full !justify-start !py-3 !text-base" onClick={() => { setSeguir(true); setId(aMedias.id) }}><Timer size={18} aria-hidden />Seguir en pista: {aMedias.nombre || 'sin nombre'}</button>}
-      {mes ? <Mes sesiones={reales} onAbrir={setId} onCrear={crearEn} onTema={onTema} /> : <>
+      {vista === '2' ? <Seguimiento sesiones={reales} /> : vista === '1' ? <Mes sesiones={reales} onAbrir={setId} onCrear={crearEn} onTema={onTema} /> : <>
       {proxima && !q && <button className="flex w-full items-center gap-4 rounded-2xl bg-pizarra p-4 text-left text-white transition hover:bg-pizarra-2" onClick={() => setId(proxima.id)}>
         <div className="min-w-0 flex-1"><div className="text-sm text-balon">{proxima.fecha === hoy ? 'Hoy' : proxima.fecha === sumarDias(hoy, 1) ? 'Mañana' : new Date(proxima.fecha + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}{proxima.horaInicio && ` · ${proxima.horaInicio}`}{diaPartido(reales, proxima.fecha) && ` · ${diaPartido(reales, proxima.fecha)}`}</div>
           <div className="display line-clamp-2 text-2xl font-semibold">{proxima.nombre || 'Sin nombre'}</div><div className="text-sm text-white/70">{cuantas(proxima)}{proxima.lugar && ` · ${proxima.lugar}`}</div></div>
@@ -112,12 +118,13 @@ export default function Sesiones({ abrirId, onTema, onFoto }: { abrirId?: string
       {semanas.map(([lun, ss]) => (
         <section key={lun}><h2 className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xl">{etiquetaSemana(lun)}<span className="text-sm font-normal text-suave">{ss.length} sesión{ss.length > 1 ? 'es' : ''} · {ss.reduce((a, s) => a + total(s), 0)} min{resumenIntensidad(ss) && ` · ${resumenIntensidad(ss)}`}</span>{!q.trim() && <CopiarSemana lun={lun} ss={ss} reales={reales} />}</h2>
           {!q.trim() && <ResumenSemana ss={ss} antes={reales.filter(s => lunes(s.fecha) === sumarDias(lun, -7))} biblioteca={biblioteca} />}
+          {!q.trim() && lun >= lunes(hoy) && <div className="mb-3"><ObjetivoSemana lun={lun} ss={ss} biblioteca={biblioteca} /></div>}
           <ul className="space-y-2">{ss.map(s => (
             <li key={s.id} className="card flex flex-wrap items-center gap-3 p-3">
               <div className="w-14 shrink-0 rounded-lg bg-pizarra py-1.5 text-center text-white" title="Duración total"><div className="marcador text-2xl">{total(s)}</div><div className="text-[10px] text-white/60">min</div></div>
               <button className="min-w-0 flex-1 text-left" onClick={() => setId(s.id)}>
                 <div className="truncate text-base font-semibold">{s.nombre || 'Sin nombre'}</div>
-                <div className="text-xs text-suave">{new Date(s.fecha + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short' })}{s.equipo && ` · ${s.equipo}`} · {cuantas(s)}</div></button>
+                <div className="text-xs text-suave">{new Date(s.fecha + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short' })}{s.equipo && ` · ${s.equipo}`} · {cuantas(s)}{carga(s) != null && ` · carga ${carga(s)}`}</div></button>
               <div className="flex w-full justify-between gap-1 sm:w-auto">{([['Enviar como texto', Send, enviar], ['Repetir la semana siguiente', CalendarPlus, repetir], ['Duplicar', Copy, duplicar], ['Guardar como plantilla', LayoutTemplate, aPlantilla], ['Descargar archivo para compartir', Share2, compartir], ['Eliminar', Trash2, borrar]] as const).map(([l, I, fn]) =>
                 <button key={l} className={'btn btn-icono ' + (fn === borrar ? 'text-peligro' : '')} onClick={() => fn(s)} title={l} aria-label={`${l}: ${s.nombre || 'sin nombre'}`}><I size={17} aria-hidden /></button>)}</div>
             </li>))}</ul></section>))}
@@ -126,7 +133,7 @@ export default function Sesiones({ abrirId, onTema, onFoto }: { abrirId?: string
 }
 
 function Hoja({ id, onBack, enPista = false }: { id: string; onBack: () => void; enPista?: boolean }) {
-  const plantel = useLiveQuery(leerPlantel, []) ?? []
+  const plantel = useLiveQuery(leerPlantel, []) ?? [], otras = useLiveQuery(() => db.sesiones.toArray(), []) ?? [], [ajustar, setAjustar] = useState(false)
   const [s, setS] = useState<Sesion | null>(null)
   const [pasado, setPasado] = useState<Sesion[]>([])
   const [estado, setEstado] = useState<'guardado' | 'guardando' | 'error'>('guardado')
@@ -160,6 +167,7 @@ function Hoja({ id, onBack, enPista = false }: { id: string; onBack: () => void;
   const cambiar = (fn: (d: Sesion) => void, undo = true) => { const a = actual.current!; if (undo) setPasado(p => [...p.slice(-49), a]); const d = structuredClone(a); fn(d); poner(d) }
   const deshacer = () => { const u = pasado.at(-1); if (!u) return; setPasado(pasado.slice(0, -1)); poner(u) }
   const campo = (k: keyof Sesion) => ({ value: (s[k] as any) ?? '', onChange: (e: any) => cambiar(d => ((d as any)[k] = e.target.value), false) })
+  const ponerSeries = (bu: string, ti: number, p: Series | null) => cambiar(d => { const x = bl(bu, d).tareas[ti]; if (p) { x.series = p; x.duracionMin = minSeries(p) } else delete x.series })
   const bl = (u: string, d: Sesion) => d.bloques.find(b => b.uid === u)!
   const anadir = (bu: string, t: Tarea, pos?: number) => cambiar(d => { const b = bl(bu, d), st = tareaEnSesion(t); b.tareas.splice(pos ?? b.tareas.length, 0, st) })
   const mover = (stuid: string, bu: string, pos: number) => cambiar(d => { let it: SesionTarea | undefined; for (const b of d.bloques) { const i = b.tareas.findIndex(t => t.uid === stuid); if (i >= 0) { [it] = b.tareas.splice(i, 1); break } } if (it) bl(bu, d).tareas.splice(pos, 0, it) })
@@ -187,7 +195,7 @@ function Hoja({ id, onBack, enPista = false }: { id: string; onBack: () => void;
   if (pista) return <ModoPista s={s} onClose={() => setPista(false)} onCambiar={cambiar} />
   if (final) return <VistaFinal s={s} plantel={plantel} onBack={() => setFinal(false)} onPista={() => setPista(true)} />
   const noSalen = s.bloques.flatMap(b => b.tareas).filter(t => avisoAsistencia(t.snapshot, s.jugadores, s.porteros)).length
-  const sustituir = (stuid: string, n: Tarea) => cambiar(d => { for (const b of d.bloques) { const j = b.tareas.findIndex(x => x.uid === stuid); if (j >= 0) b.tareas[j] = { ...tareaEnSesion(n), duracionMin: b.tareas[j].duracionMin ?? n.duracionMin } } })
+  const sustituir = (stuid: string, n: Tarea) => cambiar(d => { for (const b of d.bloques) { const j = b.tareas.findIndex(x => x.uid === stuid); if (j >= 0) b.tareas[j] = { ...tareaEnSesion(n), duracionMin: b.tareas[j].duracionMin ?? n.duracionMin, series: b.tareas[j].series } } })
   return (
     <div className="flex h-full">
       <div className="min-w-0 flex-1 overflow-y-auto">
@@ -230,8 +238,11 @@ function Hoja({ id, onBack, enPista = false }: { id: string; onBack: () => void;
             <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
               <b>{tot} min</b>{reales > 0 && <span className="text-suave">reales: {minReales(reales)} min</span>}{planif != null && <span className={dif === 0 ? 'text-ok' : 'text-aviso'}>{dif === 0 ? 'ajustada a la duración prevista' : dif! > 0 ? `${dif} min de más` : `faltan ${-dif!} min`}</span>}
               {s.bloques.every(b => b.tareas.length) ? <span className="text-ok">todos los bloques tienen tareas</span> : <span className="text-aviso">hay bloques vacíos</span>}
+              {tot > 0 && !ajustar && <button className="btn" onClick={() => setAjustar(true)}>Hay menos tiempo…</button>}
             </div>
+            {ajustar && <AjustarTiempo s={s} onCambiar={cambiar} onCerrar={() => setAjustar(false)} />}
             {tot > 0 && <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-papel" aria-hidden>{s.bloques.map((b, i) => <div key={b.uid} title={`${b.nombre}: ${sumaBloque(b)} min`} style={{ width: `${(sumaBloque(b) / Math.max(tot, planif ?? 0)) * 100}%` }} className={['bg-tinta', 'bg-acento', 'bg-suave', 'bg-aviso', 'bg-ok'][i % 5]} />)}</div>}
+            {!s.plantilla && s.fecha && <ObjetivoSemana key={lunes(s.fecha)} lun={lunes(s.fecha)} ss={[...otras.filter(x => x.id !== s.id && !x.plantilla && lunes(x.fecha) === lunes(s.fecha)), s]} biblioteca={todasT} />}
           </section>
 
           <details className="card p-4" open={!!s.asistencia?.length || undefined}><summary className="cursor-pointer text-lg font-semibold">Lista y equipos</summary><div className="mt-3"><Asistencia s={s} onCambiar={cambiar} /></div></details>
@@ -261,10 +272,10 @@ function Hoja({ id, onBack, enPista = false }: { id: string; onBack: () => void;
                         <div className="flex flex-wrap items-center gap-2">{hor?.tareas[t.uid] && <span className="chip !border-acento/40 !text-acento">{hor.tareas[t.uid].ini}</span>}
                           <span className="group relative"><button className="text-left text-sm font-semibold hover:underline" onClick={() => setDet(det === t.uid ? null : t.uid)}>{t.snapshot.nombre || '(sin nombre)'}</button>
                             <span role="tooltip" className="card pointer-events-none absolute left-0 top-full z-30 mt-1 hidden w-72 p-2 text-xs font-normal group-focus-within:block [@media(hover:hover)]:group-hover:block">{t.snapshot.grafico && <img src={t.snapshot.grafico} alt="" className="mb-1.5 w-full rounded" />}<span className="line-clamp-6 whitespace-pre-wrap">{t.snapshot.descripcion}</span></span></span>
-                          <span className="chip">{t.adaptacion.trim() ? 'adaptada' : t.tipo}</span>{t.segReales ? <span className="chip !text-tinta">real {minReales(t.segReales)}'</span> : null}{t.snapshot.espacio && <span className="chip">{t.snapshot.espacio}</span>}{(() => { const a = avisoAsistencia(t.snapshot, s.jugadores, s.porteros); return a && <span className="chip !border-balon !bg-balon/15 !text-aviso" title="Estimación a partir del formato de la tarea">⚠ {a}</span> })()}</div>
+                          <span className="chip">{t.adaptacion.trim() ? 'adaptada' : t.tipo}</span><button className={'chip ' + (t.series ? '!text-tinta' : '!text-acento')} onClick={() => { if (!t.series) ponerSeries(b.uid, ti, { n: 3, trabajo: Math.max(1, Math.round(((t.duracionMin ?? 11) - 2) / 3)), descanso: 1 }); setDet(t.uid) }}>{t.series ? textoSeries(t.series) : '+ series'}</button>{t.segReales ? <span className="chip !text-tinta">real {minReales(t.segReales)}'</span> : null}{t.snapshot.espacio && <span className="chip">{t.snapshot.espacio}</span>}{(() => { const a = avisoAsistencia(t.snapshot, s.jugadores, s.porteros); return a && <span className="chip !border-balon !bg-balon/15 !text-aviso" title="Estimación a partir del formato de la tarea">⚠ {a}</span> })()}</div>
                         <div className="line-clamp-2 text-xs text-suave">{t.snapshot.objetivos || t.snapshot.descripcion}</div>
                       </div>
-                      <label className="whitespace-nowrap text-xs text-suave">min<input type="number" className="input ml-1 !inline-block !w-16 px-1.5 py-1" value={t.duracionMin ?? ''} onChange={e => cambiar(d => (bl(b.uid, d).tareas[ti].duracionMin = num(e.target.value)), false)} /></label>
+                      <label className="whitespace-nowrap text-xs text-suave">min<input type="number" className="input ml-1 !inline-block !w-16 px-1.5 py-1" readOnly={!!t.series} title={t.series ? 'Sale de las series' : undefined} value={t.duracionMin ?? ''} onChange={e => cambiar(d => (bl(b.uid, d).tareas[ti].duracionMin = num(e.target.value)), false)} /></label>
                       <div className="flex w-full flex-wrap items-center gap-1 sm:w-auto [&>.btn]:!min-w-9 [&>.btn]:!px-1.5 sm:[&>.btn]:!px-2"><button className="btn px-2" disabled={ti === 0} onClick={() => mover(t.uid, b.uid, ti - 1)} aria-label="Subir">↑</button><button className="btn px-2" disabled={ti === b.tareas.length - 1} onClick={() => mover(t.uid, b.uid, ti + 1)} aria-label="Bajar">↓</button>
                         <select className="btn w-20 px-1 sm:w-28" value="" aria-label="Mover a otro bloque" onChange={e => e.target.value && mover(t.uid, e.target.value, 1e6)}><option value="">Mover…</option>{s.bloques.filter(x => x.uid !== b.uid).map(x => <option key={x.uid} value={x.uid}>→ {x.nombre}</option>)}</select>
                         {t.tareaId && todasT.some(x => x.id === t.tareaId) && <button className="btn px-2" onClick={() => puedoSalir() && setFicha(t.tareaId)} title="Abrir la ficha de la biblioteca">Ficha</button>}
@@ -275,10 +286,14 @@ function Hoja({ id, onBack, enPista = false }: { id: string; onBack: () => void;
                     {det === t.uid && <div className="mt-2 space-y-2 border-t border-linea pt-2 text-sm">
                       {t.justificacion && <p className="rounded bg-papel p-2 text-xs"><b>Por qué esta tarea ({t.tipo === 'generada' ? 'generada con IA' : t.tipo}):</b> {t.justificacion}</p>}
                       {t.snapshot.descripcion && <p className="whitespace-pre-wrap">{t.snapshot.descripcion}</p>}
+                      {t.series && <div className="flex flex-wrap items-end gap-2" role="group" aria-label="Series">{([['n', 'Series', 1, 1], ['trabajo', 'Trabajo (min)', 0.5, 0.5], ['descanso', 'Descanso (min)', 0, 0.5]] as const).map(([k, l, m, paso]) =>
+                        <label key={k} className="text-xs text-suave">{l}<input key={t.series![k]} type="number" inputMode="decimal" min={m} step={paso} className="input mt-0.5 !block !w-24 py-1" defaultValue={t.series![k]} onBlur={e => { const v = k === 'n' ? Math.floor(+e.target.value) : +e.target.value; if (e.target.value === '' || !(v >= m)) e.target.value = String(t.series![k]); else if (v !== t.series![k]) ponerSeries(b.uid, ti, { ...t.series!, [k]: v }) }} /></label>)}
+                        <button className="btn" onClick={() => ponerSeries(b.uid, ti, null)}>Quitar series</button></div>}
                       <button className="btn" onClick={() => setEsq(t.uid)}>{t.snapshot.grafico ? 'Editar el esquema en esta sesión' : 'Dibujar esquema en esta sesión'}</button>
                       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cómo ha funcionado"><span className="text-xs text-suave">¿Cómo ha ido?</span>{VALORACIONES.map(([v, l]) => <button key={v} className={'btn ' + (t.valoracion === v ? 'btn-p' : '')} aria-pressed={t.valoracion === v} onClick={() => cambiar(d => (bl(b.uid, d).tareas[ti].valoracion = t.valoracion === v ? undefined : v))}>{l}</button>)}</div>
                       <label className="block text-xs text-suave">Minutos reales<input type="number" min="0" className="input ml-2 !inline-block !w-20 py-1" value={minReales(t.segReales) ?? ''} onChange={e => cambiar(d => { const n = num(e.target.value), x = bl(b.uid, d).tareas[ti]; if (n) x.segReales = n * 60; else delete x.segReales }, false)} /></label>
                       <label className="block text-xs text-suave">Nota tras entrenar (qué funcionó, qué cambiarías)<textarea className="input mt-0.5" rows={2} value={t.nota ?? ''} onChange={e => cambiar(d => (bl(b.uid, d).tareas[ti].nota = e.target.value), false)} /></label>
+                      <Dictar onTexto={v => cambiar(d => { const x = d.bloques.flatMap(y => y.tareas).find(y => y.uid === t.uid); if (x) x.nota = anexar(x.nota, v) })} />
                       <label className="block text-xs text-suave">Adaptación para esta sesión (el original no cambia)<textarea className="input mt-0.5" rows={2} value={t.adaptacion} onChange={e => cambiar(d => (bl(b.uid, d).tareas[ti].adaptacion = e.target.value), false)} /></label></div>}
                   </div>))}
                 {!b.tareas.length && <p className="rounded-xl border border-dashed border-linea p-4 text-center text-sm text-suave">Arrastra una tarea aquí o pulsa «Añadir tarea».</p>}
@@ -287,7 +302,9 @@ function Hoja({ id, onBack, enPista = false }: { id: string; onBack: () => void;
                 <textarea className="input" rows={1} placeholder="Observaciones del bloque" value={b.observaciones} onChange={e => cambiar(d => (bl(b.uid, d).observaciones = e.target.value), false)} />
               </div>
             </section>))}
-          <section className="card p-4"><h2 className="mb-1 text-xl">Después de entrenar</h2><textarea className="input" rows={3} placeholder="Balance de la sesión: qué funcionó, qué ajustarías la próxima vez" value={s.balance ?? ''} onChange={e => cambiar(d => (d.balance = e.target.value), false)} /></section>
+          <section className="card p-4"><h2 className="mb-1 text-xl">Después de entrenar</h2><textarea className="input" rows={3} placeholder="Balance de la sesión: qué funcionó, qué ajustarías la próxima vez" value={s.balance ?? ''} onChange={e => cambiar(d => (d.balance = e.target.value), false)} /><Dictar className="mt-2" onTexto={v => cambiar(d => { d.balance = anexar(d.balance, v) })} />
+            <h3 className="mb-1 mt-4 font-semibold">¿Cómo de dura ha sido? <span className="text-sm font-normal text-suave">De 1, muy suave, a 10, el máximo</span></h3><Rpe valor={s.rpe} onCambiar={v => cambiar(d => { d.rpe = v })} />
+            {s.rpe && <p className="mt-2 text-sm" role="status">{carga(s) != null ? <>Carga: {s.rpe} × {minutosCarga(s)} min = <b>{carga(s)}</b></> : 'Pon la duración prevista para calcular la carga.'}</p>}</section>
           <button className="btn w-full" onClick={() => cambiar(d => d.bloques.push({ uid: uid(), nombre: 'Nuevo bloque', objetivo: '', duracionMin: null, observaciones: '', tareas: [] }))}>+ Añadir bloque</button>
         </div>
       </div>
@@ -302,6 +319,7 @@ function Panel({ bloques, destino, setDestino, onAdd, onClose, jugadores }: { ju
   useEscape(onClose)
   const todas = useLiveQuery(() => db.tareas.toArray(), []) ?? []
   const sesiones = useLiveQuery(() => db.sesiones.toArray(), []), usos = useMemo(() => usoPorTarea(sesiones ?? []), [sesiones])
+  const nCol = useMemo(() => cuenta(todas.flatMap(t => t.colecciones ?? [])), [todas])
   const [f, setF] = useState<Filtros>({ ...sinFiltros, jugMax: jugadores }), [ult, setUlt] = useState(''), [mas, setMas] = useState(false), [sinUsar, setSinUsar] = useState(false), [valor, setValor] = useState('')
   const set = (p: Partial<Filtros>) => setF({ ...f, ...p })
   useEffect(() => { setF(a => ({ ...a, jugMax: jugadores })) }, [jugadores])
@@ -321,6 +339,7 @@ function Panel({ bloques, destino, setDestino, onAdd, onClose, jugadores }: { ju
         {mas && <div className="max-h-[40vh] space-y-3 overflow-y-auto rounded-lg bg-papel p-2">
           <div className="grid grid-cols-3 gap-2 text-xs text-suave"><label>Jugadores<input type="number" min={1} className="input mt-0.5" value={f.jugMax ?? ''} onChange={e => set({ jugMax: num(e.target.value) })} /></label>
             <label>Min desde<input type="number" min={0} className="input mt-0.5" value={f.durMin ?? ''} onChange={e => set({ durMin: num(e.target.value) })} /></label><label>hasta<input type="number" min={0} className="input mt-0.5" value={f.durMax ?? ''} onChange={e => set({ durMax: num(e.target.value) })} /></label></div>
+          <Grupo titulo="Mis colecciones" opciones={nCol} sel={f.colecciones} onT={v => set({ colecciones: alternar(f.colecciones, v) })} />
           <Grupo titulo="Contenido" opciones={nTemas} sel={f.temas} onT={v => set({ temas: alternar(f.temas, v) })} />
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sinUsar} onChange={e => setSinUsar(e.target.checked)} />No usadas en 30 días</label>
           <FiltroValoracion valor={valor} onCambiar={setValor} />
@@ -365,7 +384,7 @@ function VistaFinal({ s, plantel, onBack, onPista }: { s: Sesion; plantel: Jugad
             {b.tareas.map((t, i) => (
               <div key={t.uid} className="tarea-final grid grid-cols-1 gap-2 border-b border-linea px-1 py-2 sm:grid-cols-[1fr_38mm] sm:gap-3">
                 {t.snapshot.grafico && <ImagenAmpliable src={t.snapshot.grafico} alt={`Esquema de ${t.snapshot.nombre}`} className="mx-auto max-h-72 w-auto rounded sm:order-2 sm:max-h-none sm:w-full" />}
-                <div className="sm:order-1"><div className="flex justify-between gap-2 font-bold"><span>{hor?.tareas[t.uid] && <span className="mr-2 text-acento">{hor.tareas[t.uid].ini}</span>}{i + 1}. {t.snapshot.nombre || '(sin nombre)'}</span><span className="shrink-0">{t.duracionMin != null && `${t.duracionMin}'`}{t.snapshot.espacio && ` · ${t.snapshot.espacio}`}</span></div>
+                <div className="sm:order-1"><div className="flex justify-between gap-2 font-bold"><span>{hor?.tareas[t.uid] && <span className="mr-2 text-acento">{hor.tareas[t.uid].ini}</span>}{i + 1}. {t.snapshot.nombre || '(sin nombre)'}</span><span className="shrink-0">{t.duracionMin != null && `${t.duracionMin}'`}{t.series && ` · ${textoSeries(t.series)}`}{t.snapshot.espacio && ` · ${t.snapshot.espacio}`}</span></div>
                   <p className="mt-0.5 whitespace-pre-wrap">{t.snapshot.descripcion}</p>
                   {listaDetalles(t.snapshot).map(([k, v]) => <p key={k} className="mt-0.5 whitespace-pre-wrap"><b>{k}:</b> {v}</p>)}
                   {t.snapshot.objetivos && <p className="mt-0.5"><b>Objetivos:</b> {t.snapshot.objetivos}</p>}

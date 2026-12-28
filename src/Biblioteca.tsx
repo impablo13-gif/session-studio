@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, nuevaTarea, type Tarea } from './db'
+import { cambiarLote, db, nuevaTarea, type Tarea } from './db'
+import { avisar } from './toast'
 import { agruparVersiones, buscar, compararVersion, formato, nFiltros, sinFiltros, usaMaterial, type Filtros } from './search'
 import { alternar, cuenta, FiltroValoracion, Grupo } from './Filtros'
 import Ficha from './Ficha'
@@ -30,10 +31,23 @@ export default function Biblioteca({ temaInicial = '' }: { temaInicial?: string 
   const nf = nFiltros(f) + +sinUsar + +!!valor
   const limpiar = () => { setF(sinFiltros); setSinUsar(false); setValor('') }
   const nTemas = useMemo(() => cuenta(todas.filter(t => !t.archivada && t.estado !== 'duplicada').flatMap(temasDe)), [todas])
+  const nCol = useMemo(() => cuenta(todas.flatMap(t => t.colecciones ?? [])), [todas])
+  const enColeccion = async () => {
+    const c = prompt(`¿En qué colección guardo estas ${res.length} tareas?${nCol.length ? `\nYa tienes: ${nCol.map(x => x[0]).join(', ')}` : ''}`)?.trim(); if (!c) return
+    const ids = res.filter(t => !t.colecciones?.includes(c)).map(t => t.id); if (!ids.length) return avisar(`Ya estaban todas en «${c}»`)
+    avisar(`${ids.length} ${ids.length === 1 ? 'tarea añadida' : 'tareas añadidas'} a «${c}»`, await cambiarLote(ids, t => ({ colecciones: [...(t.colecciones ?? []), c] }), 'colección'), 15000)
+  }
+  /** Cambia el nombre de la colección o, sin nombre nuevo, la quita. Las tareas no se tocan. */
+  const cambiarColeccion = async (c: string, n: string) => {
+    const deshacer = await cambiarLote(todas.filter(t => t.colecciones?.includes(c)).map(t => t.id), t => ({ colecciones: [...new Set(t.colecciones!.map(x => (x === c ? n : x)).filter(Boolean))] }), 'colección')
+    set({ colecciones: n ? [n] : [] }); avisar(n ? `Ahora se llama «${n}»` : `Colección «${c}» quitada; sus tareas siguen en la biblioteca`, deshacer, 15000)
+  }
   const crear = async () => { const t = nuevaTarea({ nombre: 'Nueva tarea' }); await db.tareas.add(t); setAbierta(t.id) }
 
   const filtros = (
     <div className="space-y-5">
+      <div><Grupo titulo="Mis colecciones" opciones={nCol} sel={f.colecciones} onT={v => set({ colecciones: alternar(f.colecciones, v) })} />
+        {f.colecciones.length === 1 && <div className="mt-1.5 flex gap-3 text-xs"><button className="text-acento underline" onClick={() => { const c = f.colecciones[0], n = prompt('Nuevo nombre de la colección', c)?.trim(); if (n && n !== c) cambiarColeccion(c, n) }}>Cambiar nombre</button><button className="text-peligro underline" onClick={() => cambiarColeccion(f.colecciones[0], '')}>Quitar colección</button></div>}</div>
       <Grupo titulo="Contenido" opciones={nTemas} sel={f.temas} onT={v => set({ temas: alternar(f.temas, v) })} />
       <Grupo titulo="Formato (por el nombre)" opciones={cuenta(base.map(formato).filter(Boolean)).slice(0, 12)} sel={f.formatos} onT={v => set({ formatos: alternar(f.formatos, v) })} />
       <div className="grid grid-cols-2 gap-2">
@@ -95,7 +109,7 @@ export default function Biblioteca({ temaInicial = '' }: { temaInicial?: string 
         <div className="flex flex-wrap gap-1.5 border-b border-linea px-3 py-2" role="group" aria-label="Parte de la sesión">
           {['', ...SECCIONES.filter(Boolean)].map(sec => { const on = sec ? una && f.secciones[0] === sec : !f.secciones.length; return <button key={sec} aria-pressed={on} onClick={() => set({ secciones: sec ? [sec] : [] })} className={'shrink-0 rounded-lg px-3 py-2 text-sm font-bold uppercase tracking-wide ' + (on ? (sec ? bandaSeccion(sec) : 'bg-pizarra text-white') : 'border border-linea bg-hoja')}>{sec || 'Todas'}</button> })}
         </div>
-        <div className="px-4 py-2 text-xs text-suave">{res.length} de {base.length} tareas{f.temas.map(x => <button key={x} className="chip chip-on ml-2" onClick={() => set({ temas: alternar(f.temas, x) })} aria-label={`Quitar el filtro ${x}`}>{x} ✕</button>)}{todas.length === 0 && ' · la biblioteca está vacía: impórtala en Ajustes'}</div>
+        <div className="px-4 py-2 text-xs text-suave">{res.length} de {base.length} tareas{f.temas.map(x => <button key={x} className="chip chip-on ml-2" onClick={() => set({ temas: alternar(f.temas, x) })} aria-label={`Quitar el filtro ${x}`}>{x} ✕</button>)}{f.colecciones.map(x => <button key={x} className="chip chip-on ml-2" onClick={() => set({ colecciones: alternar(f.colecciones, x) })} aria-label={`Dejar de filtrar por la colección ${x}`}>{x} ✕</button>)}{(nf > 0 || !!f.q) && res.length > 0 && <button className="ml-2 min-h-8 text-acento underline" onClick={enColeccion}>Guardar estas {res.length} en una colección…</button>}{todas.length === 0 && ' · la biblioteca está vacía: impórtala en Ajustes'}</div>
         <div className={'flex-1 overflow-y-auto px-4 pb-6 ' + (vista === 'tarjetas' ? 'grid auto-rows-min gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-1')}>
           {grupos.map(g => <Fragment key={g.clave}>
           {g.titulo && <h3 className={'col-span-full mt-2 flex items-baseline justify-between gap-2 rounded-lg px-3 py-2 text-lg font-bold uppercase tracking-wide ' + (g.sec === null ? 'bg-pizarra text-white' : bandaSeccion(g.sec))}>{g.titulo}<span className="text-sm font-semibold">{g.total} tareas</span></h3>}
