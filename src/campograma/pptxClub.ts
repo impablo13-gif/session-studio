@@ -1,7 +1,7 @@
 // Campograma editable en PowerPoint con el diseño del club: pista, fichas y caja HERRAMIENTAS
 // copiadas de «SESIONES ENTRENAMIENTO/0. MODELO/Campograma.pptx». Cada elemento es un objeto suelto.
-import { aPistaClub, getCourtGeometry, LINEAS, PISTA_NOIA } from './courtGeometry.js'
-import { BALON, FICHAS, FICHA_DE, URLS as PIEZAS } from './fichas.js'
+import { aPistaClub, aUnidades, BASE_H, BASE_W, flechaVisible, LINEAS, PISTA_NOIA, seVe, vistaRect } from './courtGeometry.js'
+import { BALON, FICHAS, FICHA_DE, GUANTE, GUANTES, GUANTE_Y, PULGADA, URLS as PIEZAS } from './fichas.js'
 import { balonEncima, COLORS } from './diagramModel.js'
 import { aDataUrl } from './render'
 import pista from './club/pista.jpg'
@@ -19,9 +19,14 @@ const CAMPO = { x: .583, y: .493, w: 8.903, h: 6.722 }
 
 /** Punto del editor (% del recorte visible) → diapositiva. El editor vertical se tumba a horizontal. */
 export function aDiapositiva(d: { orientation: string; half: string }, x: number, y: number): [number, number] {
-  const [vx, vy, vw, vh] = getCourtGeometry(d.orientation, d.half).viewBox.split(' ').map(Number)
-  let X = vx + x / 100 * vw, Y = vy + y / 100 * vh
-  if (d.orientation === 'vertical') [X, Y] = [400 - Y, X]
+  return enDiapositiva(d, aUnidades(d, { x, y }))
+}
+/** Media pista: ocupa todo el alto de la diapositiva, sin deformar. Pulgadas por unidad del editor. */
+const K_MEDIA = SLIDE.height / BASE_H
+const margenMedia = (half: string) => (SLIDE.width - vistaRect(half)[2] * K_MEDIA) / 2
+function enDiapositiva(d: { orientation: string; half: string }, u: { x: number; y: number }): [number, number] {
+  const [X, Y] = d.orientation === 'vertical' ? [BASE_W - u.y, u.x] : [u.x, u.y]
+  if (d.half === 'izquierda' || d.half === 'derecha') return [margenMedia(d.half) + (X - vistaRect(d.half)[0]) * K_MEDIA, Y * K_MEDIA]
   return [CAMPO.x + (X - LINEAS.x) / LINEAS.w * CAMPO.w, CAMPO.y + (Y - LINEAS.y) / LINEAS.h * CAMPO.h]
 }
 
@@ -74,6 +79,11 @@ export function diapoClub(p: any, im: Imagenes, t: { titulo: string; diagrama?: 
   if (!d && t.imagen) {
     const k = Math.min(10 / t.imagen.w, 7.5 / t.imagen.h), w = t.imagen.w * k, h = t.imagen.h * k
     s.addImage({ data: t.imagen.url, x: (10 - w) / 2, y: (7.5 - h) / 2, w, h })
+  } else if (d && d.half !== 'completa') {
+    const noia = d.fondo === 'noia', r = noia ? PISTA_NOIA : { x: 0, y: 0, w: BASE_W, h: BASE_H }, [vx, , vw] = vistaRect(d.half)
+    const x0 = Math.max(vx, r.x), y0 = Math.max(0, r.y), w = (Math.min(vx + vw, r.x + r.w) - x0) * K_MEDIA, h = (Math.min(BASE_H, r.y + r.h) - y0) * K_MEDIA
+    s.background = { color: noia ? PISTA_NOIA.borde.slice(1) : '005596' }
+    s.addImage({ data: noia ? im.noia : im.pista, x: margenMedia(d.half) + (x0 - vx) * K_MEDIA, y: y0 * K_MEDIA, w: r.w * K_MEDIA, h: r.h * K_MEDIA, sizing: { type: 'crop', x: (x0 - r.x) * K_MEDIA, y: (y0 - r.y) * K_MEDIA, w, h } })
   } else if (d?.fondo === 'noia') {
     const k = CAMPO.w / LINEAS.w, q = CAMPO.h / LINEAS.h
     s.background = { color: PISTA_NOIA.borde.slice(1) }
@@ -87,22 +97,29 @@ export function diapoClub(p: any, im: Imagenes, t: { titulo: string; diagrama?: 
 
   for (const z of d.zones ?? []) {
     const [ax, ay] = aDiapositiva(d, z.x, z.y), [bx, by] = aDiapositiva(d, z.x + z.w, z.y + z.h)
+    if (!seVe(d, { x: z.x + z.w / 2, y: z.y + z.h / 2 })) continue
     s.addText(z.label || '', { shape: 'rect', x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay), align: 'center', fontSize: 12, bold: true, color: '000000', fill: { color: hex(z.color), transparency: 75 }, line: { color: hex(z.color), width: 1 } })
   }
   for (const a of d.arrows ?? []) {
-    let pts: [number, number][] = a.points.map((q: any) => aDiapositiva(d, q.x, q.y))
+    if (!a.points.some((q: any) => seVe(d, q))) continue
+    let pts: [number, number][] = flechaVisible(d, a).map((u: any) => enDiapositiva(d, u))
     if (a.kind === 'conduccion') pts = ondular(pts)
     trazo(s, pts, { color: hex(a.color), width: a.kind === 'tiro' ? 2.25 : 1, dashType: a.kind === 'pase' ? 'dash' : 'solid', endArrowType: 'arrow' })
   }
-  const giroBase = d.orientation === 'vertical' ? 90 : 0
+  const giroBase = d.orientation === 'vertical' ? 90 : 0, F = d.half === 'completa' ? 1 : K_MEDIA * PULGADA // en media pista, las piezas crecen con ella
   for (const e of balonEncima(d.elements ?? [])) {
+    if (!seVe(d, e)) continue
     const [cx, cy] = aDiapositiva(d, e.x, e.y), giro = (e.rotation || 0) + giroBase
-    const pon = (k: Clave, w: number, h: number, ang = 0) => s.addImage({ data: im[k], x: cx - w / 2, y: cy - h / 2, w, h, rotate: ((Math.round(ang) % 360) + 360) % 360 })
-    const forma = (shape: string, w: number, h: number, extra: Record<string, unknown>) => s.addShape(shape, { x: cx - w / 2, y: cy - h / 2, w, h, ...extra })
+    const pon = (k: Clave, w: number, h: number, ang = 0) => s.addImage({ data: im[k], x: cx - w * F / 2, y: cy - h * F / 2, w: w * F, h: h * F, rotate: ((Math.round(ang) % 360) + 360) % 360 })
+    const forma = (shape: string, w: number, h: number, extra: Record<string, unknown>) => s.addShape(shape, { x: cx - w * F / 2, y: cy - h * F / 2, w: w * F, h: h * F, ...extra })
     const texto = (v: string, w: number, color: string, size: number) => s.addText(v, { x: cx - w / 2, y: cy - .15, w, h: .3, align: 'center', margin: 0, fontSize: size, bold: true, color })
     if (e.type === 'jugador' || e.type === 'portero') {
       const f = ((FICHA_DE as Record<string, string>)[e.color] ?? 'rojo') as keyof typeof FICHAS, [w, h, mira] = FICHAS[f]
       pon(f, w, h, giro - mira)
+      if (e.type === 'portero') for (const gx of GUANTES) {
+        const r = giro * Math.PI / 180, x = cx + (gx * Math.cos(r) - GUANTE_Y * Math.sin(r)) * F, y = cy + (gx * Math.sin(r) + GUANTE_Y * Math.cos(r)) * F, t = GUANTE * F
+        s.addShape('ellipse', { x: x - t / 2, y: y - t / 2, w: t, h: t, fill: { color: 'FFFFFF' }, line: { color: '1C1418', width: .75 } })
+      }
       if (e.label) texto(e.label, .4, f === 'amarillo' ? '000000' : 'FFFFFF', 8)
     } else if (e.type === 'balon') pon('balon', BALON, BALON)
     else if (e.type === 'cono') pon('cono', .13, .158)
@@ -114,7 +131,7 @@ export function diapoClub(p: any, im: Imagenes, t: { titulo: string; diagrama?: 
     else if (e.type === 'maniqui') forma('ellipse', .2, .34, { rotate: giro % 360, fill: { color: hex(e.color) }, line: { color: '000000', width: 1 } })
     else for (let i = -3; i <= 3; i++) { // escalera: peldaños sueltos
       const r = giro * Math.PI / 180
-      s.addShape('rect', { x: cx + Math.cos(r) * i * .14 - .02, y: cy + Math.sin(r) * i * .14 - .17, w: .04, h: .34, rotate: giro % 360, fill: { color: hex(e.color) } })
+      s.addShape('rect', { x: cx + (Math.cos(r) * i * .14 - .02) * F, y: cy + (Math.sin(r) * i * .14 - .17) * F, w: .04 * F, h: .34 * F, rotate: giro % 360, fill: { color: hex(e.color) } })
     }
   }
 }

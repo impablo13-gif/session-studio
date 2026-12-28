@@ -31,7 +31,7 @@ test('la conducción ondula sin mover los extremos', () => {
 })
 test('genera el PowerPoint con fichas, trazos y herramientas', async () => {
   const f = (n: string) => `data:image/${n.endsWith('jpg') ? 'jpeg' : 'png'};base64,` + readFileSync('src/campograma/club/' + n).toString('base64')
-  const im = Object.fromEntries(['pista.jpg', '../assets/court-horizontal.jpg', 'j-naranja.png', 'j-rojo.png', 'j-azul.png', 'j-negro.png', 'j-amarillo.png', 'j-verde.png', 'balon.png', 'cono.jpg', 'porteria.jpg'].map(n => [n.startsWith('..') ? 'noia' : n.replace(/^j-|\..*/g, ''), f(n)])) as Imagenes
+  const im = Object.fromEntries(['pista.jpg', '../assets/court-horizontal.jpg', 'j-naranja.png', 'j-rojo.png', 'j-azul.png', 'j-negro.png', 'j-amarillo.png', 'j-verde.png', 'balon.png', 'cono.jpg', 'porteria.png'].map(n => [n.startsWith('..') ? 'noia' : n.replace(/^j-|\..*/g, ''), f(n)])) as Imagenes
   const p = new PptxGenJS(); p.defineLayout(SLIDE); p.layout = SLIDE.name
   const colores = ['rojo', 'granate', 'azul', 'blanco', 'gris', 'negro']
   diapoClub(p, im, { titulo: 'Prueba', diagrama: { ...horiz,
@@ -40,6 +40,8 @@ test('genera el PowerPoint con fichas, trazos y herramientas', async () => {
     zones: [{ x: 40, y: 5, w: 20, h: 15, color: 'rojo', label: 'Zona' }] } })
   diapoClub(p, im, { titulo: 'Pista vacía' })
   diapoClub(p, im, { titulo: 'Pista con escudo', diagrama: { ...horiz, fondo: 'noia', elements: [], arrows: [], zones: [] } })
+  for (const [half, orientation, fondo] of [['derecha', 'horizontal'], ['izquierda', 'vertical', 'noia']]) diapoClub(p, im, { titulo: 'Media pista', diagrama: { pista: 'club', half, orientation, fondo,
+    elements: [{ type: 'portero', color: 'negro', x: orientation === 'vertical' ? 50 : 84, y: orientation === 'vertical' ? 84 : 50, rotation: orientation === 'vertical' ? 0 : 270 }, { type: 'jugador', color: 'naranja', x: 40, y: 40, rotation: 90 }, { type: 'balon', x: 46, y: 40 }], arrows: [{ kind: 'pase', color: 'azul', points: [{ x: 40, y: 40 }, { x: 60, y: 60 }] }], zones: [] } })
   const buf = await p.write({ outputType: 'nodebuffer' }) as Buffer
   if (process.env.MUESTRA) writeFileSync(process.env.MUESTRA, buf)
   expect(buf.length).toBeGreaterThan(100_000)

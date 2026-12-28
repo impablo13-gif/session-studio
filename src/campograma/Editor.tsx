@@ -4,7 +4,7 @@ import PitchCanvas from './PitchCanvas.jsx'
 import ElementPalette from './ElementPalette.jsx'
 import Inspector from './Inspector.jsx'
 import { emptyDiagram } from './diagramModel.js'
-import { aPistaClub } from './courtGeometry.js'
+import { aPistaClub, cambiarEspacio, getCourtGeometry, seVe } from './courtGeometry.js'
 import { svgAPng } from './render'
 import { anadirPosicion, cambiarEnPosicion, enPosicion, MAX_POS, nPos, quitarPosicion } from './movimiento'
 import { Reproductor } from './Reproductor'
@@ -17,7 +17,7 @@ export default function EditorCampograma({ inicial, referencia, onGuardar, onCer
   const [tool, setTool] = useState('select'); const [color, setColor] = useState('naranja'); const [sel, setSel] = useState<any>(null)
   const [msg, setMsg] = useState(''); const wrap = useRef<HTMLDivElement>(null)
   useEscape(() => { if (confirm('¿Cerrar sin guardar el esquema?')) onCerrar() })
-  const [pos, setPos] = useState(0), [ver, setVer] = useState(false), n = nPos(diagram), vista = enPosicion(diagram, pos)
+  const [pos, setPos] = useState(0), [ver, setVer] = useState(false), n = nPos(diagram), vista = enPosicion(diagram, pos), fuera = vista.elements.filter((e: any) => !seVe(vista, e)).length
   const cambiar = (p: any) => setDiagram((d: any) => cambiarEnPosicion(d, pos, p))
   const guardar = async () => {
     // La imagen de la tarea es siempre la posición 1, sin selección.
@@ -31,10 +31,10 @@ export default function EditorCampograma({ inicial, referencia, onGuardar, onCer
     <div className="campo fixed inset-0 z-40 flex flex-col bg-papel" role="dialog" aria-modal="true" aria-label="Editor de esquema">
       <header className="flex flex-wrap items-center gap-2 border-b border-linea bg-hoja px-4 py-2">
         <b className="mr-2">Esquema táctico</b>
-        <label className="text-sm">Orientación <select className="input !inline-block !w-auto py-1" value={diagram.orientation} onChange={e => cambiar({ orientation: e.target.value })}><option value="horizontal">horizontal</option><option value="vertical">vertical</option></select></label>
+        <label className="text-sm">Orientación <select className="input !inline-block !w-auto py-1" value={diagram.orientation} onChange={e => setDiagram((d: any) => cambiarEspacio(d, { orientation: e.target.value }))}><option value="horizontal">horizontal</option><option value="vertical">vertical</option></select></label>
         <label className="text-sm">Pista <select className="input !inline-block !w-auto py-1" value={diagram.fondo ?? 'club'} onChange={e => cambiar({ fondo: e.target.value })}><option value="club">madera clara (club)</option><option value="noia">con escudo</option></select></label>
-        <label className="text-sm">Espacio <select className="input !inline-block !w-auto py-1" value={diagram.half} onChange={e => cambiar({ half: e.target.value })}><option value="completa">pista completa</option><option value="izquierda">medio campo izq.</option><option value="derecha">medio campo der.</option></select></label>
-        <span className="text-xs text-suave" role="status">{msg}</span>
+        <label className="text-sm">Espacio <select className="input !inline-block !w-auto py-1" value={diagram.half} onChange={e => setDiagram((d: any) => cambiarEspacio(d, { half: e.target.value }))}><option value="completa">pista completa</option><option value="izquierda">medio campo izq.</option><option value="derecha">medio campo der.</option></select></label>
+        <span className="text-xs text-suave" role="status">{msg || (fuera > 0 && `${fuera} ${fuera === 1 ? 'pieza queda' : 'piezas quedan'} en la otra mitad`)}</span>
         <div className="ml-auto flex gap-2"><button className="btn" onClick={onCerrar}>Cancelar</button><button className="btn btn-p" onClick={guardar}>Guardar esquema</button></div>
       </header>
       <div className="flex-1 overflow-auto p-3">
@@ -47,7 +47,7 @@ export default function EditorCampograma({ inicial, referencia, onGuardar, onCer
         {referencia && <details className="mb-2 text-xs text-suave"><summary className="cursor-pointer">Ver esquema original importado (referencia)</summary><img src={referencia} alt="Esquema original" className="mt-1 max-h-64 rounded border border-linea" /></details>}
         <div className="editor-layout">
           <ElementPalette tool={tool} setTool={setTool} activeColor={color} setActiveColor={setColor} onClearAll={vaciar} />
-          <div ref={wrap} style={diagram.orientation === 'vertical' && diagram.half === 'completa' ? { width: '100%', maxWidth: 'calc((100vh - 150px) / 2)', justifySelf: 'center' } : undefined}>{ver ? <Reproductor diagram={diagram} alto="70vh" /> : <PitchCanvas diagram={vista} onChange={cambiar} tool={tool} setTool={setTool} activeColor={color} selection={sel} onSelectionChange={setSel} />}</div>
+          <div ref={wrap} style={{ width: '100%', maxWidth: `calc((100vh - 150px) * ${getCourtGeometry(diagram.orientation, diagram.half).aspect})`, justifySelf: 'center' }}>{ver ? <Reproductor diagram={diagram} alto="70vh" /> : <PitchCanvas diagram={vista} onChange={cambiar} tool={tool} setTool={setTool} activeColor={color} selection={sel} onSelectionChange={setSel} />}</div>
           <Inspector diagram={vista} onChange={cambiar} selection={sel} onSelectionChange={setSel} />
         </div>
       </div>

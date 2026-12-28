@@ -1,5 +1,5 @@
 import { COLORS } from '../diagramModel.js'
-import { URLS, FICHAS, FICHA_DE, BALON, PULGADA } from '../fichas.js'
+import { URLS, FICHAS, FICHA_DE, BALON, GUANTE, GUANTES, GUANTE_Y, PULGADA } from '../fichas.js'
 
 // Todos los glifos se dibujan centrados en (0,0) en unidades base,
 // pensados para colocarse dentro de un <g transform="translate(x,y) rotate(r)">.
@@ -12,7 +12,7 @@ function PlayerGlyph({ color, label, goalkeeper }) {
   return (
     <g>
       {club(nombre, w, h, { transform: `rotate(${-mira})` })}
-      {goalkeeper && <circle r={8.5} fill="none" stroke="#ffffff" strokeWidth={1.4} strokeDasharray="2.6 2.2" />}
+      {goalkeeper && GUANTES.map((x) => <circle key={x} cx={x * PULGADA} cy={GUANTE_Y * PULGADA} r={(GUANTE * PULGADA) / 2} fill="#ffffff" stroke="#1c1418" strokeWidth={0.8} />)}
       {label ? (
         <text textAnchor="middle" dominantBaseline="central" fontSize={6.5} fontWeight={700} fill={nombre === 'amarillo' ? '#1c1418' : '#ffffff'} fontFamily="Inter, sans-serif">
           {label}

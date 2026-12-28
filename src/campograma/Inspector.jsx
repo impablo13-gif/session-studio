@@ -1,5 +1,5 @@
 import { RotateCw, RotateCcw, Trash2 } from 'lucide-react'
-import { SWATCHES, COLORS, markerMeta, arrowMeta, ARROW_TYPES } from './diagramModel.js'
+import { mirarAlBalon, SWATCHES, COLORS, markerMeta, arrowMeta, ARROW_TYPES } from './diagramModel.js'
 
 export default function Inspector({ diagram, onChange, selection, onSelectionChange }) {
   if (!selection) {
@@ -54,6 +54,12 @@ export default function Inspector({ diagram, onChange, selection, onSelectionCha
               </button>
             </div>
           </div>
+        )}
+        {(el.type === 'jugador' || el.type === 'portero') && diagram.elements.some((e) => e.type === 'balon') && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onChange({ elements: mirarAlBalon(diagram, (e) => e.id === el.id) })}>Mirar al balón</button>
+        )}
+        {el.type === 'balon' && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onChange({ elements: mirarAlBalon(diagram) })}>Que todos miren al balón</button>
         )}
         <button type="button" className="btn btn-danger btn-sm" onClick={remove}>
           <Trash2 size={14} />

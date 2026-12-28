@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import { CourtMarkings } from './FutsalCourt.jsx'
 import MarkerGlyph from './icons/MarkerGlyph.jsx'
-import { getCourtGeometry } from './courtGeometry.js'
+import { aPorcentaje, aUnidades, flechaVisible, getCourtGeometry } from './courtGeometry.js'
 import {
   MARKER_TYPE_IDS,
   ARROW_TYPES,
@@ -11,6 +11,7 @@ import {
   createZone,
   arrowMeta,
   balonEncima,
+  orientarNuevo,
 } from './diagramModel.js'
 
 const ARROW_IDS = ARROW_TYPES.map((a) => a.id)
@@ -27,7 +28,6 @@ function parseViewBox(vb) {
 function pathFromPoints(points, wavy) {
   if (points.length < 2) return ''
   if (!wavy) return points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
-  // línea ondulada: zigzag perpendicular al segmento entre cada par de puntos
   let d = `M ${points[0].x} ${points[0].y}`
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]
@@ -37,13 +37,11 @@ function pathFromPoints(points, wavy) {
     const len = Math.hypot(dx, dy) || 1
     const nx = -dy / len
     const ny = dx / len
-    const segments = Math.max(2, Math.round(len / 3.2))
-    const amp = 1.6
-    for (let s = 1; s <= segments; s++) {
-      const t = s / segments
-      const px = a.x + dx * t + nx * amp * (s % 2 === 0 ? -1 : 1)
-      const py = a.y + dy * t + ny * amp * (s % 2 === 0 ? -1 : 1)
-      d += ` L ${px} ${py}`
+    // onda suave que empieza y acaba en la línea
+    const ondas = Math.max(1, Math.round(len / 11)), pasos = ondas * 10, amp = 2.2
+    for (let s = 1; s <= pasos; s++) {
+      const t = s / pasos, o = amp * Math.sin(t * ondas * 2 * Math.PI)
+      d += ` L ${a.x + dx * t + nx * o} ${a.y + dy * t + ny * o}`
     }
   }
   return d
@@ -65,19 +63,19 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
   const dragRef = useRef(null)
 
   const geometry = useMemo(() => getCourtGeometry(diagram.orientation, diagram.half), [diagram.orientation, diagram.half])
-  const vb = useMemo(() => parseViewBox(geometry.viewBox), [geometry.viewBox])
+  const vb = useMemo(() => parseViewBox(geometry.vista), [geometry.vista])
 
   const toPercent = useCallback((clientX, clientY) => {
     const rect = svgRef.current.getBoundingClientRect()
-    return {
-      x: clamp(((clientX - rect.left) / rect.width) * 100, 0, 100),
-      y: clamp(((clientY - rect.top) / rect.height) * 100, 0, 100),
-    }
-  }, [])
+    return aPorcentaje({ orientation: diagram.orientation, half: diagram.half }, {
+      x: vb.x + clamp((clientX - rect.left) / rect.width, 0, 1) * vb.w,
+      y: vb.y + clamp((clientY - rect.top) / rect.height, 0, 1) * vb.h,
+    })
+  }, [vb, diagram.orientation, diagram.half])
 
   const toViewBoxPx = useCallback(
-    (pct) => ({ x: vb.x + (pct.x / 100) * vb.w, y: vb.y + (pct.y / 100) * vb.h }),
-    [vb]
+    (pct) => aUnidades({ orientation: diagram.orientation, half: diagram.half }, pct),
+    [diagram.orientation, diagram.half]
   )
 
   const isMarkerTool = MARKER_TYPE_IDS.includes(tool)
@@ -102,7 +100,9 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
 
     if (isMarkerTool) {
       const el = createElement(tool, pct.x, pct.y)
-      el.color = activeColor
+      // el portero se queda en negro mientras no se elija otro color a propósito en la ficha
+      if (tool !== 'portero') el.color = activeColor
+      el.rotation = orientarNuevo(diagram, el)
       onChange({ elements: [...diagram.elements, el] })
       onSelectionChange({ kind: 'element', id: el.id })
       return
@@ -196,8 +196,12 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
     const pct = toPercent(e.clientX, e.clientY)
     if (drag.kind === 'element') {
       onChange({
-        elements: diagram.elements.map((el) => (el.id === drag.id ? { ...el, x: clamp(pct.x, 0, 100), y: clamp(pct.y, 0, 100) } : el)),
+        elements: diagram.elements.map((el) => (el.id === drag.id ? { ...el, ...pct } : el)),
       })
+    } else if (drag.kind === 'giro') {
+      const c = toViewBoxPx(diagram.elements.find((el) => el.id === drag.id)), q = toViewBoxPx(pct)
+      const g = (Math.atan2(q.y - c.y, q.x - c.x) * 180) / Math.PI + (drag.extra.lado ? 0 : 90)
+      onChange({ elements: diagram.elements.map((el) => (el.id === drag.id ? { ...el, rotation: Math.round(g / 15) * 15 } : el)) })
     } else if (drag.kind === 'zone-move') {
       const z = diagram.zones.find((zz) => zz.id === drag.id)
       if (!z) return
@@ -242,7 +246,7 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
       )}
       <svg
         ref={svgRef}
-        viewBox={geometry.viewBox}
+        viewBox={geometry.vista}
         style={{ aspectRatio: geometry.aspect, width: '100%', height: 'auto', display: 'block', touchAction: 'none' }}
         preserveAspectRatio="none"
         className={`pitch-svg tool-${tool}`}
@@ -310,8 +314,14 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
           const pts = a.points.map(toViewBoxPx)
           const selected = selection?.kind === 'arrow' && selection.id === a.id
           const color = COLORS[a.color] || COLORS[meta.defaultColor]
-          const last = pts[pts.length - 1]
-          const prev = pts[pts.length - 2] || pts[0]
+          const visibles = flechaVisible(diagram, a)
+          const last = visibles[visibles.length - 1]
+          const prev = visibles[visibles.length - 2] || visibles[0]
+          const punta = 4 + meta.width * 1.6
+          const largo = Math.hypot(last.x - prev.x, last.y - prev.y) || 1
+          // el trazo acaba en la base de la punta, para que no asome por delante
+          const base = { x: last.x - ((last.x - prev.x) / largo) * punta * 0.6, y: last.y - ((last.y - prev.y) / largo) * punta * 0.6 }
+          const trazo = [...visibles.slice(0, -1), base]
           return (
             <g
               key={a.id}
@@ -323,7 +333,7 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
               style={{ cursor: 'pointer' }}
             >
               <path
-                d={pathFromPointsVB(pts, meta.wavy)}
+                d={pathFromPointsVB(trazo, meta.wavy)}
                 fill="none"
                 stroke={color}
                 strokeWidth={selected ? meta.width + 1 : meta.width}
@@ -331,7 +341,7 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <polygon points={arrowHeadPoints(prev, last, meta.width * 2.6)} fill={color} />
+              <polygon points={arrowHeadPoints(prev, last, punta)} fill={color} />
               {selected &&
                 pts.map((p, i) => (
                   <circle
@@ -396,6 +406,18 @@ export default function PitchCanvas({ diagram, onChange, tool, setTool, activeCo
                   <circle r={11} fill="none" stroke="#6e1b32" strokeWidth={1.2} strokeDasharray="2.4 2" />
                 ))}
               <MarkerGlyph type={el.type} color={el.color} label={el.label} />
+              {selected && el.type !== 'balon' && el.type !== 'texto' && el.type !== 'cono' && el.type !== 'conoPlano' && (() => {
+                // tirador para girar: sale por donde mira la ficha o por la boca de la portería
+                const lado = el.type === 'porteria' || el.type === 'porteriaGrande'
+                return (
+                  <g transform={lado ? 'rotate(90)' : undefined} style={{ cursor: 'grab' }} onPointerDown={startDrag('giro', el.id, { lado })}>
+                    <title>Arrastra para girar</title>
+                    <circle cy={-25} r={8} fill="transparent" />
+                    <line y1={-15} y2={-22} stroke="#6e1b32" strokeWidth={1.2} />
+                    <circle cy={-25} r={3.4} fill="#ffffff" stroke="#6e1b32" strokeWidth={1.4} />
+                  </g>
+                )
+              })()}
             </g>
           )
         })}

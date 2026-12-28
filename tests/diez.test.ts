@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { nuevaSesion, nuevaTarea, tareaEnSesion, validarCopia, type Sesion } from '../src/db'
 import { copiarSesion } from '../src/copias'
 import { archivosTareas, conCalma, docDeSesion, nombreClub } from '../src/exportar'
+import { aUnidades, cambiarEspacio, porteriasPista, seVe } from '../src/campograma/courtGeometry.js'
 import { aColoresClub, balonEncima, conBalon, sanitizeDiagramResult } from '../src/campograma/diagramModel.js'
 import { carga, cargaPorSemana, historialAsistencia } from '../src/evolucion'
 import { planJuntar } from '../src/juntar'
@@ -57,13 +58,30 @@ it('saca el balón de debajo de la ficha y lo dibuja encima de todo', () => {
   const ia = (b: any, arrows: any[] = []) => sanitizeDiagramResult({ half: 'completa', arrows, elements: [b, { type: 'jugador', x: 50, y: 50, rotation: 90 }] }).elements.find((e: any) => e.type === 'balon')
   expect(ia({ type: 'balon', x: 50, y: 50 })).toMatchObject({ x: 52.75, y: 50 })
   expect(ia({ type: 'balon', x: 50, y: 50 }, [{ kind: 'pase', points: [{ x: 50, y: 50 }, { x: 20, y: 50 }] }])).toMatchObject({ x: 47.25, y: 50 })
-  expect(ia({ type: 'balon', x: 60, y: 50 })).toMatchObject({ x: 60, y: 50 })
+  expect(ia({ type: 'balon', x: 55, y: 50 })).toMatchObject({ x: 55, y: 50 }); expect(ia({ type: 'balon', x: 90, y: 90 })).toMatchObject({ x: 52.75, y: 50 }) // perdido: a los pies
   expect(balonEncima([{ type: 'balon' }, { type: 'jugador' }]).map((e: any) => e.type)).toEqual(['jugador', 'balon'])
 })
 it('los dibujos de la IA salen limpios: sin números y con tres flechas como mucho', () => {
   const f = { kind: 'pase', points: [{ x: 1, y: 1 }, { x: 9, y: 9 }] }
   const d = sanitizeDiagramResult({ elements: [{ type: 'jugador', x: 5, y: 5, label: '7' }, { type: 'portero', x: 50, y: 5, label: '1' }, { type: 'texto', x: 9, y: 50, label: 'Zona' }], arrows: Array(6).fill(f) })
   expect(d.elements.map((e: any) => e.label)).toEqual(['', '', 'Zona', '']); expect(d.arrows).toHaveLength(3)
+})
+it('la IA: portero en su portería, sin porterías repetidas y todos mirando al balón', () => {
+  for (const [half, orientation, px, py] of [['izquierda', 'horizontal', 10, 50], ['derecha', 'horizontal', 90, 50], ['derecha', 'vertical', 50, 10], ['izquierda', 'vertical', 50, 90]] as const) {
+    const d = sanitizeDiagramResult({ half, orientation, arrows: [], elements: [{ type: 'porteriaGrande', x: px, y: py }, { type: 'portero', x: px, y: py, color: 'azul' }, { type: 'jugador', x: 50, y: 50, color: 'azul' }, { type: 'balon', x: 54, y: 54 }] })
+    const de = (t: string) => d.elements.find((e: any) => e.type === t), u = (e: any) => aUnidades(d, e), p = de('portero'), [m] = porteriasPista(d), b = u(de('balon'))
+    expect(de('porteriaGrande')).toBeUndefined(); expect(p.color).toBe('negro')
+    expect(Math.hypot(u(p).x - m.x, u(p).y - m.y)).toBeCloseTo(13); expect((u(p).x - m.x) * m.dx + (u(p).y - m.y) * m.dy).toBeGreaterThan(5)
+    for (const e of [p, de('jugador')]) { const a = e.rotation * Math.PI / 180, l = Math.hypot(b.x - u(e).x, b.y - u(e).y); expect((Math.sin(a) * (b.x - u(e).x) - Math.cos(a) * (b.y - u(e).y)) / l).toBeGreaterThan(.99) }
+  }
+})
+it('cambiar de espacio u orientación no mueve las piezas de su sitio en la pista', () => {
+  const d = { orientation: 'horizontal', half: 'completa', elements: [{ id: 'a', type: 'jugador', x: 80, y: 30, rotation: 90 }], arrows: [{ points: [{ x: 80, y: 30 }, { x: 60, y: 10 }] }], zones: [{ x: 60, y: 10, w: 20, h: 30 }], fotogramas: [{ a: { x: 70, y: 40 } }] }
+  const m = cambiarEspacio(d, { half: 'derecha' }); expect(m.elements[0]).toMatchObject({ x: 60, y: 30, rotation: 90 }); expect(m.zones[0].w).toBeCloseTo(40); expect(m.fotogramas[0].a.x).toBeCloseTo(40)
+  expect(seVe(m, m.elements[0])).toBe(true); const otra = cambiarEspacio(d, { half: 'izquierda' }); expect(seVe(otra, otra.elements[0])).toBe(false)
+  let v: any = cambiarEspacio(m, { orientation: 'vertical' }); expect(v.elements[0].rotation).toBe(0)
+  v = cambiarEspacio(cambiarEspacio(v, { half: 'completa' }), { orientation: 'horizontal' })
+  expect(v.elements[0].x).toBeCloseTo(80); expect(v.elements[0].y).toBeCloseTo(30); expect(v.elements[0].rotation).toBe(90); expect(v.arrows[0].points[1].x).toBeCloseTo(60)
 })
 describe('series', () => {
   it('no cuenta descanso tras la última', () => { expect([segSeries(x), minSeries(x), textoSeries(x), minSeries({ n: 3, trabajo: 1.5, descanso: 0 })]).toEqual([900, 15, "4 × 3' (descanso 1')", 5]) })

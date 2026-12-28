@@ -15,7 +15,7 @@ Usa esta terminología si aparece en el texto de la tarea, para interpretarla co
 - Sistemas: 3-1 (pívot fijo/móvil/falso) y 4-0 (falso pívot). Si la tarea menciona un sistema, coloca a los jugadores en esa disposición táctica real (p.ej. 3-1 = un jugador en línea de cierre/alas y un pívot adelantado).
 - Si la tarea es un rondo, un juego de posesión o una tarea de espacio reducido, delimita ese espacio con una "zone" y coloca a los jugadores dentro, tal como se dibuja en las fichas de sesión del club (equipos diferenciados por color).
 - Paleta del club: "naranja" para el equipo propio, "azul" para el rival o segundo equipo, "amarillo" para comodines, "negro" para porteros y "verde" solo para un tercer equipo.
-- Si hay varias porterías reducidas en la tarea (multiporterías, finalizaciones simultáneas), usa varios elementos "porteria"; si la tarea remata a una portería completa con guardameta, usa "porteriaGrande".
+- Si hay varias porterías reducidas en la tarea (multiporterías, finalizaciones simultáneas), usa varios elementos "porteria"; si la tarea remata a la portería de la pista, ya está pintada y no hay que añadirla; usa "porteriaGrande" solo si se coloca otra dentro de la pista.
 
 ## Cómo interpretar el texto de la tarea
 

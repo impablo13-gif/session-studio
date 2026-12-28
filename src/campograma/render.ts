@@ -4,7 +4,7 @@ export async function aDataUrl(href: string) {
   const b = await (await fetch(href)).blob()
   return await new Promise<string>(res => { const r = new FileReader(); r.onload = () => res(r.result as string); r.readAsDataURL(b) })
 }
-export async function svgAPng(svg: SVGSVGElement, escala = 2): Promise<string> {
+export async function svgAPng(svg: SVGSVGElement, escala = 800 / Math.max(svg.viewBox.baseVal.width, svg.viewBox.baseVal.height)): Promise<string> {
   const clon = svg.cloneNode(true) as SVGSVGElement
   for (const im of Array.from(clon.querySelectorAll('image'))) {
     const h = im.getAttribute('href') || im.getAttributeNS('http://www.w3.org/1999/xlink', 'href')

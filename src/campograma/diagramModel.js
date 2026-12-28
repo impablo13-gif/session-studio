@@ -2,6 +2,8 @@
 // Todas las posiciones son porcentuales (0-100) sobre el área de juego visible,
 // para que el dibujo sea independiente del tamaño de pantalla.
 
+import { aPorcentaje, aUnidades, porteriasPista } from './courtGeometry.js'
+
 export function uid() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
@@ -47,10 +49,10 @@ export function markerMeta(type) {
 
 // Tipos de flecha: convención habitual en pizarras tácticas.
 export const ARROW_TYPES = [
-  { id: 'movimiento', label: 'Movimiento (sin balón)', dash: null, wavy: false, defaultColor: 'negro', width: 2.2 },
-  { id: 'pase', label: 'Pase', dash: '6 4', wavy: false, defaultColor: 'azul', width: 2.2 },
-  { id: 'conduccion', label: 'Conducción / regate', dash: null, wavy: true, defaultColor: 'granate', width: 2.2 },
-  { id: 'tiro', label: 'Tiro / remate', dash: null, wavy: false, defaultColor: 'rojo', width: 3.4 },
+  { id: 'movimiento', label: 'Movimiento (sin balón)', dash: null, wavy: false, defaultColor: 'negro', width: 1.7 },
+  { id: 'pase', label: 'Pase', dash: '6 4', wavy: false, defaultColor: 'azul', width: 1.7 },
+  { id: 'conduccion', label: 'Conducción / regate', dash: null, wavy: true, defaultColor: 'granate', width: 1.7 },
+  { id: 'tiro', label: 'Tiro / remate', dash: null, wavy: false, defaultColor: 'rojo', width: 2.6 },
 ]
 
 export function arrowMeta(kind) {
@@ -174,6 +176,85 @@ function separarBalones(d) {
   }) }
 }
 
+// ---------- colocación de los dibujos de la IA ----------
+const distancia = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+const cercano = (p, lista) => lista.reduce((m, q) => (!m || distancia(p, q) < distancia(p, m) ? q : m), null)
+const centro = (ps) => ({ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps.reduce((s, p) => s + p.y, 0) / ps.length })
+const esPorteria = (e) => e.type === 'porteria' || e.type === 'porteriaGrande'
+/** Giro para mirar de `de` a `a` (unidades): las fichas miran arriba con 0; las porterías se abren a la derecha, de 90 en 90. */
+const giroFicha = (de, a) => Math.round((Math.atan2(a.x - de.x, de.y - a.y) * 180) / Math.PI)
+const giroPorteria = (de, a) => Math.round(Math.atan2(a.y - de.y, a.x - de.x) / (Math.PI / 2)) * 90
+
+/** Los elementos con las fichas (las que pasen `cuales`) mirando al balón que tienen más cerca. */
+export function mirarAlBalon(d, cuales = () => true) {
+  const balones = d.elements.filter((e) => e.type === 'balon').map((e) => aUnidades(d, e))
+  if (!balones.length) return d.elements
+  return d.elements.map((e) => {
+    if (!esFicha(e) || !cuales(e)) return e
+    const u = aUnidades(d, e)
+    return { ...e, rotation: giroFicha(u, cercano(u, balones)) }
+  })
+}
+/** Giro con el que entra una pieza puesta a mano: la ficha mira al balón (o al centro) y la portería se abre al centro. */
+export function orientarNuevo(d, el) {
+  if (!esFicha(el) && !esPorteria(el)) return 0
+  const u = aUnidades(d, el), medio = aUnidades(d, { x: 50, y: 50 })
+  if (esPorteria(el)) return giroPorteria(u, medio)
+  return giroFicha(u, cercano(u, d.elements.filter((e) => e.type === 'balon').map((e) => aUnidades(d, e))) || medio)
+}
+
+/** Quita las porterías grandes que repiten la pintada en la pista y abre las demás hacia los jugadores. */
+function colocarPorterias(d) {
+  const pista = porteriasPista(d), fichas = d.elements.filter((e) => e.type === 'jugador').map((e) => aUnidades(d, e))
+  return { ...d, elements: d.elements
+    .filter((e) => e.type !== 'porteriaGrande' || !pista.some((m) => distancia(aUnidades(d, e), m) < 45))
+    .map((e) => (esPorteria(e) && fichas.length ? { ...e, rotation: giroPorteria(aUnidades(d, e), centro(fichas)) } : e)) }
+}
+
+/** Un balón suelto y lejos de todos va a los pies de quien empieza la jugada o, si no hay flecha, del más cercano. */
+function acercarBalon(d) {
+  const balones = d.elements.filter((e) => e.type === 'balon'), fichas = d.elements.filter(esFicha)
+  if (balones.length !== 1 || !fichas.length) return d
+  const b = aUnidades(d, balones[0]), u = (e) => aUnidades(d, e), masCerca = (p) => fichas.reduce((m, e) => (distancia(u(e), p) < distancia(u(m), p) ? e : m))
+  if (distancia(u(masCerca(b)), b) < 25) return d
+  const flecha = d.arrows.find((a) => a.kind !== 'movimiento'), dueno = masCerca(flecha ? u(flecha.points[0]) : b)
+  return { ...d, elements: d.elements.map((e) => (e === balones[0] ? { ...e, x: dueno.x, y: dueno.y } : e)) } // separarBalones lo saca al lado
+}
+
+/** Cada portería se queda con su portero más cercano: delante de la línea y entre el centro de la portería y el balón. */
+function colocarPorteros(d) {
+  const porteros = d.elements.filter((e) => e.type === 'portero'), sitio = new Map(), colores = new Set(d.elements.filter((e) => e.type === 'jugador').map((e) => e.color))
+  const moviles = d.elements.filter(esPorteria).map((e) => {
+    const r = ((e.rotation || 0) * Math.PI) / 180, u = aUnidades(d, e), fondo = e.type === 'porteria' ? 5 : 8
+    return { x: u.x + Math.cos(r) * fondo, y: u.y + Math.sin(r) * fondo, dx: Math.cos(r), dy: Math.sin(r) }
+  })
+  const balones = d.elements.filter((e) => e.type === 'balon').map((e) => aUnidades(d, e))
+  for (const m of [...moviles, ...porteriasPista(d)]) {
+    const p = porteros.filter((e) => !sitio.has(e)).sort((a, b) => distancia(aUnidades(d, a), m) - distancia(aUnidades(d, b), m))[0]
+    if (!p || distancia(aUnidades(d, p), m) > 50) continue // lejos de la portería: portero-jugador o esperando
+    const suyo = aUnidades(d, p), b = cercano(m, balones)
+    let [vx, vy] = [m.dx, m.dy]
+    // Si el balón es suyo o está detrás de la línea, sale recto.
+    if (b && distancia(b, suyo) > 20 && (b.x - m.x) * m.dx + (b.y - m.y) * m.dy > 12) { const l = distancia(b, m); vx = (b.x - m.x) / l; vy = (b.y - m.y) / l }
+    sitio.set(p, { ...aPorcentaje(d, { x: m.x + vx * 13, y: m.y + vy * 13 }), antes: suyo })
+  }
+  const color = colores.has('negro') ? 'amarillo' : 'negro'
+  return { ...d, elements: d.elements.map((e) => {
+    if (e.type === 'portero') { const s = sitio.get(e); return { ...e, color: colores.has(e.color) ? color : e.color, ...(s && { x: s.x, y: s.y }) } }
+    // el balón que tenía el portero va con él
+    const u = e.type === 'balon' && aUnidades(d, e), s = u && [...sitio.values()].find((q) => distancia(q.antes, u) < 20)
+    if (!s) return e
+    const n = aUnidades(d, s)
+    return { ...e, ...aPorcentaje(d, { x: u.x + n.x - s.antes.x, y: u.y + n.y - s.antes.y }) }
+  }) }
+}
+
+/** Repasa un dibujo de la IA: porterías, balón, porteros y hacia dónde mira cada uno. */
+function colocarDibujo(d, nombre) {
+  const n = colocarPorteros(conBalon(separarBalones(acercarBalon(colocarPorterias(d))), nombre))
+  return { ...n, elements: mirarAlBalon(n) }
+}
+
 /** Pone un balón si el dibujo tiene jugadores y no trae ninguno: donde empieza el primer pase, conducción o tiro o,
  *  si no hay, delante del jugador de campo más centrado. No lo pone en tareas que por su nombre no lo llevan. */
 export function conBalon(d, nombre = '') {
@@ -252,7 +333,7 @@ export function sanitizeDiagramResult(raw, nombre) {
         }))
     : []
 
-  return conBalon(separarBalones(d), nombre || d.title)
+  return colocarDibujo(d, nombre || d.title)
 }
 
 // Descripción del esquema JSON que debe devolver el modelo de IA, en español,
@@ -302,8 +383,11 @@ Reglas importantes:
 - Si la tarea es de espacio reducido dentro de la pista completa (p.ej. un rondo en una zona concreta), dibuja además una "zone" semitransparente delimitando ese espacio y coloca los jugadores dentro.
 - Reparte los elementos de forma realista y sin solapamientos, como se dibujaría a mano en una pizarra táctica: como en las sesiones del club, el equipo propio en "naranja" y el rival/segundo equipo en "azul", salvo que el texto de la tarea indique otra cosa. Usa "amarillo" para comodines, "negro" para porteros y "verde" solo si hay un tercer equipo.
 - Dibuja SIEMPRE el balón ("balon") junto al jugador que lo tiene al empezar, y varios si la tarea usa varios (uno por rondo o por fila). Solo se omite en tareas físicas o de estiramientos sin balón.
-- Usa "porteria" para minigoles (tareas de espacio reducido, finalizaciones múltiples) y "porteriaGrande" para una portería reglamentaria completa (finalización real, portero incluido). Si la tarea usa varias porterías pequeñas a la vez, dibújalas todas.
+- Usa "porteria" para minigoles (tareas de espacio reducido, finalizaciones múltiples) y "porteriaGrande" solo para una portería reglamentaria portátil colocada dentro de la pista. Si la tarea usa varias porterías pequeñas a la vez, dibújalas todas.
 - Dibujo limpio: como máximo ${MAX_FLECHAS} flechas, solo las que explican la idea principal y la más importante primero; si la tarea se entiende sin flechas, ninguna. Sin números en los jugadores y sin textos salvo que sean imprescindibles.
+- La pista ya trae pintadas sus dos porterías reglamentarias: NO las añadas. Están en el centro de cada fondo. Con "horizontal": izquierda (x 5, y 50) y derecha (x 95, y 50). Con "vertical": arriba (x 50, y 5) y abajo (x 50, y 95). En media pista solo se ve una: "izquierda" horizontal, la de x 10; "derecha" horizontal, la de x 90; "derecha" vertical, la de arriba (y 10); "izquierda" vertical, la de abajo (y 90). Orienta el ataque hacia ella.
+- Si la tarea se juega en medio campo o menos con una sola portería reglamentaria, usa media pista: se ve más grande.
+- Cada "portero" va delante de su portería, nunca dentro de la red ni en el centro del campo, salvo que actúe como portero-jugador.
 - Usa "pase" para líneas discontinuas de pase de balón, "movimiento" para desplazamientos de jugador sin balón, "conduccion" para conducción/regate con balón, y "tiro" para el remate a portería.
 - No inventes datos que no se puedan deducir; si la duración o los equipos no aparecen en el texto, deja esos campos como string vacío "".
 - Nunca devuelvas nada fuera del objeto JSON.
