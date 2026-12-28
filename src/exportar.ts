@@ -21,7 +21,7 @@ export function docDeSesion(s: Sesion, plantel: Jugador[] = []): Doc {
   const total = s.bloques.reduce((a, b) => a + sum(b.tareas), 0)
   return {
     titulo: s.nombre || 'Sesión',
-    sesion: { numero: s.nombre.match(/sesi[oó]n\s*(?:n?[º.]\s*)?(\d+)/i)?.[1] ?? 'XX', fecha: s.fecha, hora: s.horaInicio || '10:30', lugar: s.lugar?.trim() || 'Agustín Mourís',
+    sesion: { numero: s.nombre.match(/(?:sesi[oó]n\s*(?:n?[º.]\s*)?|^\s*(?=\d+\s*\.))(\d+)/i)?.[1] ?? 'XX', fecha: s.fecha, hora: s.horaInicio || '10:30', lugar: s.lugar?.trim() || 'Agustín Mourís',
       jugadores: `Jugadores disponibles: ${s.jugadores ?? ''}${s.jugadores != null && s.porteros != null ? ` + ${s.porteros}` : ''}` },
     meta: ([['Temporada', s.temporada], ['Fecha', s.fecha], ['Día', s.dia ?? ''], ['Equipo', s.equipo], ['Categoría', s.categoria], ['Microciclo', s.microciclo], ['Lugar', s.lugar ?? ''], ['Jugadores', s.jugadores != null ? String(s.jugadores) : ''], ['Porteros', s.porteros != null ? String(s.porteros) : ''], ['Intensidad', s.intensidad ?? ''], ['Hora', s.horaInicio ?? ''], ['Entrenadores', s.entrenadores ?? ''], ['Duración', `${total} min${s.duracionPrevista ? ` (prevista ${s.duracionPrevista})` : ''}`]] as [string, string][]).filter(m => m[1]),
     parrafos: ([['Objetivo principal', s.objetivoPrincipal], ['Justificación metodológica', s.justificacion ?? ''], ['Material', materialDe(s)], ['Observaciones', s.observaciones], ['Asistentes', nombres(s.asistencia)], ['Equipos', (s.equipos ?? []).map((e, i) => `${i + 1}) ${nombres(e)}`).filter(x => x.length > 3).join('  ')], ['Después de entrenar', s.balance ?? '']] as [string, string][]).filter(p => p[1]),
@@ -55,12 +55,14 @@ export function conCalma(d: Doc): Doc {
   const bloque = { ...(vacio ?? { nombre: 'Vuelta a la calma', objetivo: '', obs: '' }), min: CALMA.min!, tareas: [CALMA] }
   return { ...d, bloques: [...d.bloques.filter(b => b !== vacio), bloque] }
 }
-/** Redibuja en naranja y azul los campogramas hechos en la app. No toca los sacados de las sesiones ni las tareas cuyo texto nombra esos colores. */
-async function conColoresClub(d: Doc): Promise<Doc> {
-  const { aColoresClub } = await import('./campograma/diagramModel.js')
+/** Redibuja los campogramas hechos en la app con balón y en naranja y azul (salvo que el texto nombre otros colores). No toca los sacados de las sesiones. */
+async function conRetoquesClub(d: Doc): Promise<Doc> {
+  const { aColoresClub, conBalon } = await import('./campograma/diagramModel.js')
   const tarea = async (t: Item): Promise<Item> => {
-    if (!t.campo?.elements || t.campo.detectado || /\b(roj|granate|blanc|gris)/i.test([t.nombre, t.texto, t.objetivos, t.adaptacion].join(' '))) return t
-    const campo = aColoresClub(t.campo); if (campo === t.campo) return t
+    if (!t.campo?.elements || t.campo.detectado) return t
+    const conNombres = /\b(roj|granate|blanc|gris)/i.test([t.nombre, t.texto, t.objetivos, t.adaptacion].join(' '))
+    const campo = conBalon(conNombres ? t.campo : aColoresClub(t.campo), t.nombre)
+    if (campo === t.campo && !campo.elements.some((e: any) => e.type === 'balon')) return t // con balón se redibuja siempre: los guardados lo llevan casi invisible
     try { return { ...t, campo, img: t.img && await (await import('./campograma/raster')).rasterizarDiagrama(campo) } } catch { return t } // sin redibujar, sale el esquema original
   }
   const bloques: DBloque[] = []
@@ -250,13 +252,20 @@ async function png(d: Doc, imgs: Map<string, Img>, m: MarcaImg): Promise<Blob> {
   return await new Promise<Blob>((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('No se pudo generar el PNG'))), 'image/png'))
 }
 
+/** Nombre de archivo como en las sesiones del club: «114. Jueves 24M» (M mañana, T tarde). */
+export function nombreClub(c: CabeceraSesion) {
+  const dia = c.fecha ? new Date(c.fecha + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long' }) : ''
+  const cuando = dia && ` ${dia[0].toUpperCase()}${dia.slice(1)} ${+c.fecha.slice(8)}${c.hora >= '14:00' ? 'T' : 'M'}`
+  return `${c.numero.trim().replace(/[\\/:*?"<>|]/g, '-') || 'XX'}.${cuando}`
+}
 /** Genera el archivo sin descargarlo (para la vista previa). */
 export async function generar(d0: Doc, f: Formato, o: Opciones = OPC_DEF): Promise<{ blob: Blob; nombre: string; doc: Doc; extra?: { blob: Blob; nombre: string } }> {
   const base = aplicarOpciones(f === 'sesion' || f === 'pack' ? conCalma(d0) : d0, f === 'campo' || f === 'ficha' || f === 'sesion' || f === 'pack' ? OPC_DEF : o)
-  const d = f === 'xlsx' ? base : await conColoresClub(base)
+  const d = f === 'xlsx' ? base : await conRetoquesClub(base)
   const imgs = f === 'xlsx' ? new Map<string, Img>() : await cargarImagenes(d), m = await cargarMarca()
   const blob = f === 'pdf' ? await pdf(d, imgs, m) : f === 'xlsx' ? await xlsx(d, m) : f === 'pptx' ? await pptx(d, imgs, m) : f === 'campo' ? await campo(d, imgs) : f === 'ficha' ? await hoja(d, imgs, false) : f === 'sesion' || f === 'pack' ? await hoja(d, imgs, true) : await png(d, imgs, m)
-  const extra = f === 'pack' ? { blob: await carpetaTareas(d, imgs), nombre: `${slug(d.titulo)}-tareas.zip` } : undefined
+  const extra = f === 'pack' ? { blob: await carpetaTareas(d, imgs), nombre: `${d.sesion ? nombreClub(d.sesion) + ' - tareas' : slug(d.titulo) + '-tareas'}.zip` } : undefined
+  if (d.sesion) return { extra, blob, nombre: `${nombreClub(d.sesion)}${f === 'campo' ? ' - campogramas.pptx' : f === 'ficha' ? ' - hojas de tarea.pptx' : f === 'sesion' || f === 'pack' ? '.pptx' : '.' + f}`, doc: d }
   return { extra, blob, nombre: `${slug(d.titulo)}${f === 'campo' ? '-campograma.pptx' : f === 'ficha' ? '-hoja-tarea.pptx' : f === 'sesion' || f === 'pack' ? '-hoja-sesion.pptx' : '.' + f}`, doc: d }
 }
 export async function exportar(d: Doc, f: Formato, o: Opciones = OPC_DEF) { const r = await generar(d, f, o); descargar(r.blob, r.nombre) }

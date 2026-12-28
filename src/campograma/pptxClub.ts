@@ -1,7 +1,7 @@
 // Campograma editable en PowerPoint con el diseño del club: pista, fichas y caja HERRAMIENTAS
 // copiadas de «SESIONES ENTRENAMIENTO/0. MODELO/Campograma.pptx». Cada elemento es un objeto suelto.
 import { aPistaClub, getCourtGeometry, LINEAS, PISTA_NOIA } from './courtGeometry.js'
-import { FICHAS, FICHA_DE, URLS as PIEZAS } from './fichas.js'
+import { BALON, FICHAS, FICHA_DE, URLS as PIEZAS } from './fichas.js'
 import { COLORS } from './diagramModel.js'
 import { aDataUrl } from './render'
 import pista from './club/pista.jpg'
@@ -104,7 +104,7 @@ export function diapoClub(p: any, im: Imagenes, t: { titulo: string; diagrama?: 
       const f = ((FICHA_DE as Record<string, string>)[e.color] ?? 'rojo') as keyof typeof FICHAS, [w, h, mira] = FICHAS[f]
       pon(f, w, h, giro - mira)
       if (e.label) texto(e.label, .4, f === 'amarillo' ? '000000' : 'FFFFFF', 8)
-    } else if (e.type === 'balon') pon('balon', .146, .142)
+    } else if (e.type === 'balon') { forma('ellipse', BALON + .03, BALON + .03, { fill: { color: '1C1418' } }); s.addImage({ data: im.balon, x: cx - BALON / 2, y: cy - BALON / 2, w: BALON, h: BALON }) }
     else if (e.type === 'cono') pon('cono', .13, .158)
     else if (e.type === 'conoPlano') pon('cono', .1, .12)
     else if (e.type === 'porteriaGrande') pon('porteria', .394, .889, giro)

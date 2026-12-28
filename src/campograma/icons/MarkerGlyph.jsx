@@ -1,5 +1,5 @@
 import { COLORS } from '../diagramModel.js'
-import { URLS, FICHAS, FICHA_DE, PULGADA } from '../fichas.js'
+import { URLS, FICHAS, FICHA_DE, BALON, PULGADA } from '../fichas.js'
 
 // Todos los glifos se dibujan centrados en (0,0) en unidades base,
 // pensados para colocarse dentro de un <g transform="translate(x,y) rotate(r)">.
@@ -80,7 +80,7 @@ export default function MarkerGlyph({ type, color, label }) {
     case 'conoPlano':
       return <ConeGlyph escala={.75} />
     case 'balon':
-      return club('balon', .146, .142)
+      return <g><circle r={(BALON * PULGADA) / 2} fill="#ffffff" stroke="#000000" strokeWidth={1.5} /><circle r={1.4} fill="#000000" /></g>
     case 'valla':
       return <HurdleGlyph color={color} />
     case 'escalera':

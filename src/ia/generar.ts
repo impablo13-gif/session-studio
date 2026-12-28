@@ -20,7 +20,7 @@ export function validar(r: any): string[] {
 }
 function aTarea(r: any, base: Tarea[]): Borrador {
   const ids = new Set(base.map(t => t.id)); const fu = (Array.isArray(r.fuentes_biblioteca) ? r.fuentes_biblioteca : []).filter((i: string) => ids.has(i))
-  return { version: 'tarea.v1', supuestos: Array.isArray(r.supuestos) ? r.supuestos.map(str) : [], campograma: sanitizeDiagramResult(r.campograma),
+  return { version: 'tarea.v1', supuestos: Array.isArray(r.supuestos) ? r.supuestos.map(str) : [], campograma: sanitizeDiagramResult(r.campograma, str(r.nombre)),
     fuentes: fu.map((id: string) => ({ id, nombre: base.find(t => t.id === id)?.nombre ?? '' })),
     tarea: { nombre: str(r.nombre), fundamentacion: str(r.fundamentacion), objetivos: [str(r.objetivo_general), lista(r.objetivos_especificos)].filter(Boolean).join('\n'), contenidos: lista(r.contenidos),
       descripcion: [str(r.organizacion), str(r.desarrollo)].filter(Boolean).join('\n\n'), jugadores: str(r.jugadores), espacio: str(r.espacio), material: str(r.material),
@@ -47,5 +47,5 @@ export async function generarTarea(texto: string, p: Parametros, todas: Tarea[],
 }
 export async function generarEsquema(t: Partial<Tarea>) {
   const r = await generarJSON(SISTEMA_ESQUEMA, `Dibuja el campograma de esta tarea.\nTítulo: ${t.nombre}\nEspacio: ${t.espacio}\nJugadores: ${t.jugadores}\nDescripción:\n${t.descripcion}`, 0.4)
-  const d = sanitizeDiagramResult(r); if (d.elements.length < 2) throw new IAError('El esquema generado está vacío.', 'respuesta'); return d
+  const d = sanitizeDiagramResult(r, t.nombre); if (d.elements.length < 2) throw new IAError('El esquema generado está vacío.', 'respuesta'); return d
 }

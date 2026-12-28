@@ -136,9 +136,31 @@ export function aColoresClub(d) {
   return Object.keys(nuevo).length ? { ...d, elements: d.elements.map((e) => (esJugador(e) && nuevo[e.color] ? { ...e, color: nuevo[e.color] } : e)) } : d
 }
 
+/** Pone un balón si el dibujo tiene jugadores y no trae ninguno: donde empieza el primer pase, conducción o tiro o,
+ *  si no hay, delante del jugador de campo más centrado. No lo pone en tareas que por su nombre no lo llevan. */
+export function conBalon(d, nombre = '') {
+  const jugadores = d.elements.filter((e) => e.type === 'jugador')
+  if (!jugadores.length || d.elements.some((e) => e.type === 'balon') || /calma|estiramiento|movilidad|gimnasio|fuerza|sin bal[oó]n/i.test(nombre)) return d
+  // Unidades de pista por cada 1 %: la completa mide 400 x 200.
+  const largo = d.half === 'completa' ? 4 : 2, [ux, uy] = d.orientation === 'vertical' ? [2, largo] : [largo, 2]
+  const flecha = (d.arrows || []).find((a) => a.kind !== 'movimiento' && a.points?.length > 1)
+  let de, dx, dy
+  if (flecha) {
+    const [a, b] = flecha.points
+    de = a; dx = (b.x - a.x) * ux; dy = (b.y - a.y) * uy
+  } else {
+    const lejos = (e) => Math.hypot((e.x - 50) * ux, (e.y - 50) * uy)
+    de = jugadores.reduce((m, e) => (lejos(e) < lejos(m) ? e : m))
+    const r = ((de.rotation || 0) * Math.PI) / 180
+    dx = Math.sin(r); dy = -Math.cos(r)
+  }
+  const n = Math.hypot(dx, dy) || 1, sep = 11 // justo delante de la ficha
+  return { ...d, elements: [...d.elements, createElement('balon', clampPct(de.x + (dx / n) * sep / ux), clampPct(de.y + (dy / n) * sep / uy))] }
+}
+
 // Convierte el JSON crudo devuelto por la IA (sin ids, con datos potencialmente
 // incompletos) en un objeto de campograma válido para el editor.
-export function sanitizeDiagramResult(raw) {
+export function sanitizeDiagramResult(raw, nombre) {
   const d = emptyDiagram()
   if (!raw || typeof raw !== 'object') return d
 
@@ -190,7 +212,7 @@ export function sanitizeDiagramResult(raw) {
         }))
     : []
 
-  return d
+  return conBalon(d, nombre || d.title)
 }
 
 // Descripción del esquema JSON que debe devolver el modelo de IA, en español,
@@ -239,6 +261,7 @@ Reglas importantes:
 - "half" indica si la tarea usa la pista completa o solo un medio campo (útil en tareas de espacio reducido); si usas "izquierda" o "derecha", coloca los elementos dentro del rango 0-100 igualmente (el editor ya recorta la vista a ese medio campo, tú sigues describiendo posiciones relativas al espacio de trabajo visible).
 - Si la tarea es de espacio reducido dentro de la pista completa (p.ej. un rondo en una zona concreta), dibuja además una "zone" semitransparente delimitando ese espacio y coloca los jugadores dentro.
 - Reparte los elementos de forma realista y sin solapamientos, como se dibujaría a mano en una pizarra táctica: como en las sesiones del club, el equipo propio en "naranja" y el rival/segundo equipo en "azul", salvo que el texto de la tarea indique otra cosa. Usa "amarillo" para comodines, "negro" para porteros y "verde" solo si hay un tercer equipo.
+- Dibuja SIEMPRE el balón ("balon") junto al jugador que lo tiene al empezar, y varios si la tarea usa varios (uno por rondo o por fila). Solo se omite en tareas físicas o de estiramientos sin balón.
 - Usa "porteria" para minigoles (tareas de espacio reducido, finalizaciones múltiples) y "porteriaGrande" para una portería reglamentaria completa (finalización real, portero incluido). Si la tarea usa varias porterías pequeñas a la vez, dibújalas todas.
 - Usa "pase" para líneas discontinuas de pase de balón, "movimiento" para desplazamientos de jugador sin balón, "conduccion" para conducción/regate con balón, y "tiro" para el remate a portería.
 - No inventes datos que no se puedan deducir; si la duración o los equipos no aparecen en el texto, deja esos campos como string vacío "".

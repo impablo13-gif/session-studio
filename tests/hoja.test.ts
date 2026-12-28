@@ -30,7 +30,7 @@ describe('leer una hoja', () => {
       .mockResolvedValueOnce({ campogramas: [{ tarea: 0, esquema: jug(5) }] }).mockResolvedValueOnce({ campogramas: [{ tarea: 0, esquema: jug(7) }] })
     const l = await leerHoja([{ mime: 'image/jpeg', data: 'x' }], '', bib, () => {}); const { sesion, nuevas } = aSesion(l), ts = sesion.bloques[0].tareas
     expect(ts.map(t => [t.tareaId, t.tipo, t.duracionMin])).toEqual([['b1', 'adaptada', 12], [nuevas[0].id, 'generada', 8]])
-    expect(nuevas).toHaveLength(1); expect(nuevas[0].campograma.elements).toHaveLength(7); expect(gem.generarJSON).toHaveBeenCalledTimes(4)
+    expect(nuevas).toHaveLength(1); expect(nuevas[0].campograma.elements.map((e: any) => e.type)).toEqual([...Array(7).fill('jugador'), 'balon']); expect(gem.generarJSON).toHaveBeenCalledTimes(4)
   })
   it('si se agota la cuota a mitad conserva lo leído', async () => {
     gem.generarJSON.mockResolvedValueOnce(hoja([tar()])).mockRejectedValue(new Error('Límite de uso alcanzado.'))
@@ -53,7 +53,7 @@ describe('pegar un JSON', () => {
   it('monta la sesión sin IA: reutiliza la de la biblioteca si solo trae el nombre y crea el resto con su campograma', () => {
     const { sesion, nuevas } = aSesion(desdeJSON(r, bib)); expect(gem.generarJSON).not.toHaveBeenCalled()
     expect(sesion.bloques.map(b => b.tareas.map(t => [t.tareaId, t.duracionMin]))).toEqual([[['b1', null]], [[nuevas[0].id, 20]]])
-    expect(nuevas).toHaveLength(1); expect(nuevas[0].campograma.elements).toHaveLength(8); expect(desdeJSON(r, []).filas[0].leida.seccion).toBe('CALENTAMIENTO')
+    expect(nuevas).toHaveLength(1); expect(nuevas[0].campograma.elements.map((e: any) => e.type)).toEqual([...Array(8).fill('jugador'), 'balon']); expect(desdeJSON(r, []).filas[0].leida.seccion).toBe('CALENTAMIENTO')
   })
   it('acepta una lista de tareas y explica cuando no hay ninguna', () => {
     for (const x of [[{ nombre: 'A' }], { tareas: [{ nombre: 'A' }] }, { sesion: r }]) expect(desdeJSON(x, []).filas[0].leida.nombre).toBeTruthy()

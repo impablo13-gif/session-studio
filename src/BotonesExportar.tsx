@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Download } from 'lucide-react'
-import { descargar, generar, OPC_DEF, type CabeceraSesion, type Doc, type Formato, type Opciones } from './exportar'
+import { descargar, generar, nombreClub, OPC_DEF, type CabeceraSesion, type Doc, type Formato, type Opciones } from './exportar'
 import { useEscape } from './useEscape'
 import { useFocusTrap } from './useFocusTrap'
 
@@ -43,7 +43,7 @@ function Modal({ d, onClose }: { d: Doc; onClose: () => void }) {
         <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 md:grid-cols-[15rem_1fr]">
           <div className="space-y-4">
             <fieldset><legend className="mb-1 text-sm font-semibold">Formato</legend><div className="space-y-1">{FORMATOS.filter(([k]) => (k !== 'sesion' && k !== 'pack') || d.sesion).map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="radio" name="fmt" checked={f === k} onChange={() => setF(k)} />{l}</label>)}</div></fieldset>
-            {cab && (f === 'sesion' || f === 'pack') && <fieldset><legend className="mb-1 text-sm font-semibold">Cabecera de la hoja</legend><div className="grid grid-cols-2 gap-2 md:grid-cols-1">{CABECERA.map(([k, l, ty]) => <label key={k} className="text-xs text-suave">{l}<input type={ty} className="input" value={cab[k]} onFocus={e => { if (k === 'numero') e.target.select() }} onChange={e => setCab({ ...cab, [k]: e.target.value })} /></label>)}</div></fieldset>}
+            {cab && <fieldset><legend className="mb-1 text-sm font-semibold">Cabecera y nombre del archivo</legend><div className="grid grid-cols-2 gap-2 md:grid-cols-1">{CABECERA.filter(([k]) => k === 'numero' || f === 'sesion' || f === 'pack').map(([k, l, ty]) => <label key={k} className="text-xs text-suave">{l}<input type={ty} className="input" value={cab[k]} onFocus={e => { if (k === 'numero') e.target.select() }} onChange={e => setCab({ ...cab, [k]: e.target.value })} /></label>)}</div><p className="mt-1 text-xs text-suave">Archivo: <b>{nombreClub(cab)}</b></p></fieldset>}
             <fieldset><legend className="mb-1 text-sm font-semibold">Incluir</legend><div className="space-y-1">{OPCIONES.filter(([k]) => k !== 'nombres' || d.parrafos.some(p => p[0] === 'Asistentes')).map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={o[k]} disabled={(f === 'xlsx' && k === 'esquemas') || DEL_CLUB.includes(f)} onChange={e => cambiar(k, e.target.checked)} />{l}</label>)}</div>{f === 'xlsx' && <p className="mt-1 text-xs text-suave">El Excel no lleva imágenes.</p>}</fieldset>
             <div className="flex flex-col gap-2"><button className="btn" onClick={preparar} disabled={ocupado}>{ocupado ? 'Generando…' : 'Previsualizar'}</button><button className="btn btn-p" onClick={bajar} disabled={ocupado}>Descargar {f === 'pack' ? 'los 2 archivos' : DEL_CLUB.includes(f) ? 'PPTX' : f.toUpperCase()}</button></div>
             {error && <p role="alert" className="text-sm text-peligro">{error}</p>}

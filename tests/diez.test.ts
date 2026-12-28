@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { nuevaSesion, nuevaTarea, tareaEnSesion, validarCopia, type Sesion } from '../src/db'
 import { copiarSesion } from '../src/copias'
-import { archivosTareas, conCalma, docDeSesion } from '../src/exportar'
-import { aColoresClub } from '../src/campograma/diagramModel.js'
+import { archivosTareas, conCalma, docDeSesion, nombreClub } from '../src/exportar'
+import { aColoresClub, conBalon } from '../src/campograma/diagramModel.js'
 import { carga, cargaPorSemana, historialAsistencia } from '../src/evolucion'
 import { planJuntar } from '../src/juntar'
 import { enlaceVideo, textoSesion } from '../src/plan'
@@ -31,11 +31,24 @@ it('la cabecera trae los valores del club y respeta los de la sesión', () => {
   expect(c({ nombre: 'Rondos 4 vs 2' })).toEqual(['XX', 'Agustín Mourís', '10:30'])
   expect(c({ nombre: 'SESION 98 - Martes', lugar: 'Fontes do Sar', horaInicio: '16:30' })).toEqual(['98', 'Fontes do Sar', '16:30'])
 })
+it('el archivo se llama como en las sesiones del club', () => {
+  const n = (nombre: string, fecha: string, horaInicio?: string) => nombreClub(docDeSesion(con(fecha, [], { nombre, horaInicio })).sesion!)
+  expect(n('Sesión 114', '2026-12-24')).toBe('114. Jueves 24M'); expect(n('115. Lunes 28T', '2026-12-28', '16:30')).toBe('115. Lunes 28T')
+  expect(n('Rondos', '2026-12-05')).toBe('XX. Sábado 5M')
+})
 it('los jugadores pasan a naranja y azul sin juntar equipos', () => {
   const c = (...cs: string[]) => aColoresClub({ elements: cs.map(color => ({ type: 'jugador', color })) }).elements.map((e: any) => e.color)
   expect(c('rojo', 'blanco', 'azul', 'negro')).toEqual(['naranja', 'azul', 'amarillo', 'negro']); expect(c('rojo', 'azul')).toEqual(['naranja', 'azul'])
   expect(c('rojo', 'granate', 'gris')).toEqual(['naranja', 'rojo', 'azul']); expect(c('rojo', 'naranja', 'azul')).toEqual(['rojo', 'naranja', 'azul'])
   const todos = ['rojo', 'granate', 'blanco', 'gris', 'azul', 'negro']; expect(new Set(c(...todos)).size).toBe(6)
+})
+it('pone un balón si falta, junto a quien lo juega', () => {
+  const j = (x: number, y: number, rotation = 0) => ({ type: 'jugador', color: 'naranja', x, y, rotation }), base = { orientation: 'horizontal', half: 'completa', arrows: [] as any[], zones: [] }
+  const bal = (d: any, n?: string) => conBalon(d, n).elements.filter((e: any) => e.type === 'balon').map((e: any) => [e.x, e.y])
+  expect(bal({ ...base, elements: [j(10, 10), j(50, 40, 90)] })).toEqual([[52.75, 40]])
+  expect(bal({ ...base, elements: [j(10, 10), j(50, 40)], arrows: [{ kind: 'movimiento', points: [{ x: 50, y: 40 }, { x: 60, y: 40 }] }, { kind: 'pase', points: [{ x: 10, y: 10 }, { x: 10, y: 60 }] }] })).toEqual([[10, 15.5]])
+  const ya = { ...base, elements: [j(1, 1), { type: 'balon', x: 5, y: 5 }] }; expect(conBalon(ya)).toBe(ya)
+  expect(bal({ ...base, elements: [j(1, 1)] }, 'Vuelta a la calma')).toEqual([]); expect(bal({ ...base, elements: [] })).toEqual([])
 })
 describe('series', () => {
   it('no cuenta descanso tras la última', () => { expect([segSeries(x), minSeries(x), textoSeries(x), minSeries({ n: 3, trabajo: 1.5, descanso: 0 })]).toEqual([900, 15, "4 × 3' (descanso 1')", 5]) })
