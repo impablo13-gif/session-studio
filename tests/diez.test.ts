@@ -26,6 +26,11 @@ it('la hoja añade la vuelta a la calma solo si la sesión no la trae', () => {
   expect(d.bloques.map(b => b.tareas.length)).toEqual([0, 1, 1]); expect(d.bloques[2].tareas[0].nombre).toBe('Vuelta a la calma')
   expect(conCalma(d)).toBe(d); expect(conCalma({ ...d, bloques: d.bloques.slice(0, 2) }).bloques).toHaveLength(3)
 })
+it('la cabecera trae los valores del club y respeta los de la sesión', () => {
+  const c = (x: Partial<Sesion>) => { const { numero, lugar, hora } = docDeSesion(con('2026-12-01', [], x)).sesion!; return [numero, lugar, hora] }
+  expect(c({ nombre: 'Rondos 4 vs 2' })).toEqual(['XX', 'Agustín Mourís', '10:30'])
+  expect(c({ nombre: 'SESION 98 - Martes', lugar: 'Fontes do Sar', horaInicio: '16:30' })).toEqual(['98', 'Fontes do Sar', '16:30'])
+})
 it('los jugadores pasan a naranja y azul sin juntar equipos', () => {
   const c = (...cs: string[]) => aColoresClub({ elements: cs.map(color => ({ type: 'jugador', color })) }).elements.map((e: any) => e.color)
   expect(c('rojo', 'blanco', 'azul', 'negro')).toEqual(['naranja', 'azul', 'amarillo', 'negro']); expect(c('rojo', 'azul')).toEqual(['naranja', 'azul'])

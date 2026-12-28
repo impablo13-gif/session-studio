@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Download } from 'lucide-react'
-import { descargar, generar, OPC_DEF, type Doc, type Formato, type Opciones } from './exportar'
+import { descargar, generar, OPC_DEF, type CabeceraSesion, type Doc, type Formato, type Opciones } from './exportar'
 import { useEscape } from './useEscape'
 import { useFocusTrap } from './useFocusTrap'
 
 const FORMATOS: [Formato, string][] = [['pack', 'Sesión + carpeta de tareas (PowerPoint)'], ['pdf', 'PDF'], ['xlsx', 'Excel'], ['pptx', 'PowerPoint'], ['png', 'Imagen PNG'], ['campo', 'Campograma editable (PowerPoint)'], ['ficha', 'Hoja de tarea del club (PowerPoint)'], ['sesion', 'Hoja de sesión del club (PowerPoint)']]
 const OPCIONES: [keyof Opciones, string][] = [['esquemas', 'Esquemas'], ['horas', 'Horas previstas'], ['observaciones', 'Observaciones'], ['notas', 'Adaptaciones, tiempos y notas'], ['nombres', 'Nombres de los jugadores']]
+const CABECERA: [keyof CabeceraSesion, string, string][] = [['numero', 'Sesión número', 'text'], ['lugar', 'Lugar', 'text'], ['fecha', 'Fecha', 'date'], ['hora', 'Hora', 'time']]
 const guardadas = (): Opciones => ({ ...OPC_DEF, ...JSON.parse(localStorage.getItem('ss.exportOpc') || '{}'), nombres: false }) // los nombres se activan cada vez
 
 /** Botón "Exportar…": elige formato y contenido, previsualiza y descarga. `doc` se calcula al abrir para usar los datos actuales. */
@@ -20,17 +21,17 @@ export default function BotonesExportar({ doc }: { doc: () => Doc }) {
 }
 
 function Modal({ d, onClose }: { d: Doc; onClose: () => void }) {
-  const [f, setF] = useState<Formato>(d.sesion ? 'pack' : 'pdf'), [o, setO] = useState<Opciones>(guardadas)
+  const [f, setF] = useState<Formato>(d.sesion ? 'pack' : 'pdf'), [o, setO] = useState<Opciones>(guardadas), [cab, setCab] = useState(d.sesion)
   const [vista, setVista] = useState<{ url: string; nombre: string; blob: Blob; doc: Doc; extra?: { blob: Blob; nombre: string } } | null>(null)
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState('')
   const ref = useRef<HTMLDivElement>(null)
   useEscape(onClose); useFocusTrap(ref)
   useEffect(() => () => { if (vista) URL.revokeObjectURL(vista.url) }, [vista])
-  useEffect(() => { setVista(null) }, [f, o]) // cualquier cambio invalida la vista previa
+  useEffect(() => { setVista(null) }, [f, o, cab]) // cualquier cambio invalida la vista previa
   const cambiar = (k: keyof Opciones, v: boolean) => { const n = { ...o, [k]: v }; setO(n); localStorage.setItem('ss.exportOpc', JSON.stringify(n)) }
   const preparar = async () => {
     setOcupado(true); setError('')
-    try { const r = await generar(d, f, o); const v = { ...r, url: URL.createObjectURL(r.blob) }; setVista(v); return v } catch (e: any) { setError(`No se pudo generar ${f === 'pack' ? 'la sesión' : 'el ' + f.toUpperCase()}: ${e?.message ?? e}`) } finally { setOcupado(false) }
+    try { const r = await generar({ ...d, sesion: cab }, f, o); const v = { ...r, url: URL.createObjectURL(r.blob) }; setVista(v); return v } catch (e: any) { setError(`No se pudo generar ${f === 'pack' ? 'la sesión' : 'el ' + f.toUpperCase()}: ${e?.message ?? e}`) } finally { setOcupado(false) }
   }
   const bajar = async () => { const v = vista ?? (await preparar()); if (!v) return; descargar(v.blob, v.nombre)
     const x = v.extra; if (x) setTimeout(() => descargar(x.blob, x.nombre), 800) } // a la vez, algunos móviles pierden el segundo
@@ -42,6 +43,7 @@ function Modal({ d, onClose }: { d: Doc; onClose: () => void }) {
         <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 md:grid-cols-[15rem_1fr]">
           <div className="space-y-4">
             <fieldset><legend className="mb-1 text-sm font-semibold">Formato</legend><div className="space-y-1">{FORMATOS.filter(([k]) => (k !== 'sesion' && k !== 'pack') || d.sesion).map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="radio" name="fmt" checked={f === k} onChange={() => setF(k)} />{l}</label>)}</div></fieldset>
+            {cab && (f === 'sesion' || f === 'pack') && <fieldset><legend className="mb-1 text-sm font-semibold">Cabecera de la hoja</legend><div className="grid grid-cols-2 gap-2 md:grid-cols-1">{CABECERA.map(([k, l, ty]) => <label key={k} className="text-xs text-suave">{l}<input type={ty} className="input" value={cab[k]} onFocus={e => { if (k === 'numero') e.target.select() }} onChange={e => setCab({ ...cab, [k]: e.target.value })} /></label>)}</div></fieldset>}
             <fieldset><legend className="mb-1 text-sm font-semibold">Incluir</legend><div className="space-y-1">{OPCIONES.filter(([k]) => k !== 'nombres' || d.parrafos.some(p => p[0] === 'Asistentes')).map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={o[k]} disabled={(f === 'xlsx' && k === 'esquemas') || DEL_CLUB.includes(f)} onChange={e => cambiar(k, e.target.checked)} />{l}</label>)}</div>{f === 'xlsx' && <p className="mt-1 text-xs text-suave">El Excel no lleva imágenes.</p>}</fieldset>
             <div className="flex flex-col gap-2"><button className="btn" onClick={preparar} disabled={ocupado}>{ocupado ? 'Generando…' : 'Previsualizar'}</button><button className="btn btn-p" onClick={bajar} disabled={ocupado}>Descargar {f === 'pack' ? 'los 2 archivos' : DEL_CLUB.includes(f) ? 'PPTX' : f.toUpperCase()}</button></div>
             {error && <p role="alert" className="text-sm text-peligro">{error}</p>}

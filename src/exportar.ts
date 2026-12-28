@@ -6,7 +6,9 @@ import { hoyISO } from './fecha'
 
 export interface Item { hora?: string; nota?: string; n: number; nombre: string; min: number | null; espacio: string; texto: string; objetivos: string; adaptacion: string; img: string | null; campo?: any }
 export interface DBloque { hora?: string; nombre: string; min: number; objetivo: string; obs: string; tareas: Item[] }
-export interface Doc { titulo: string; meta: [string, string][]; parrafos: [string, string][]; bloques: DBloque[]; sesion?: { nombre: string; fecha: string; hora: string; lugar: string; jugadores: string } }
+export interface Doc { titulo: string; meta: [string, string][]; parrafos: [string, string][]; bloques: DBloque[]; sesion?: CabeceraSesion }
+/** Cabecera de la hoja de sesión; se puede cambiar al exportar. `fecha` en ISO. */
+export interface CabeceraSesion { numero: string; fecha: string; hora: string; lugar: string; jugadores: string }
 export type Formato = 'pdf' | 'xlsx' | 'pptx' | 'png' | 'campo' | 'ficha' | 'sesion' | 'pack' // pack: hoja de sesión + carpeta (ZIP) con una hoja de tarea por archivo
 
 const sum = (ts: { duracionMin: number | null }[]) => ts.reduce((a, t) => a + (t.duracionMin ?? 0), 0)
@@ -19,7 +21,7 @@ export function docDeSesion(s: Sesion, plantel: Jugador[] = []): Doc {
   const total = s.bloques.reduce((a, b) => a + sum(b.tareas), 0)
   return {
     titulo: s.nombre || 'Sesión',
-    sesion: { nombre: s.nombre || 'Sesión', fecha: s.fecha.split('-').reverse().join('/'), hora: s.horaInicio ?? '', lugar: s.lugar ?? '',
+    sesion: { numero: s.nombre.match(/sesi[oó]n\s*(?:n?[º.]\s*)?(\d+)/i)?.[1] ?? 'XX', fecha: s.fecha, hora: s.horaInicio || '10:30', lugar: s.lugar?.trim() || 'Agustín Mourís',
       jugadores: `Jugadores disponibles: ${s.jugadores ?? ''}${s.jugadores != null && s.porteros != null ? ` + ${s.porteros}` : ''}` },
     meta: ([['Temporada', s.temporada], ['Fecha', s.fecha], ['Día', s.dia ?? ''], ['Equipo', s.equipo], ['Categoría', s.categoria], ['Microciclo', s.microciclo], ['Lugar', s.lugar ?? ''], ['Jugadores', s.jugadores != null ? String(s.jugadores) : ''], ['Porteros', s.porteros != null ? String(s.porteros) : ''], ['Intensidad', s.intensidad ?? ''], ['Hora', s.horaInicio ?? ''], ['Entrenadores', s.entrenadores ?? ''], ['Duración', `${total} min${s.duracionPrevista ? ` (prevista ${s.duracionPrevista})` : ''}`]] as [string, string][]).filter(m => m[1]),
     parrafos: ([['Objetivo principal', s.objetivoPrincipal], ['Justificación metodológica', s.justificacion ?? ''], ['Material', materialDe(s)], ['Observaciones', s.observaciones], ['Asistentes', nombres(s.asistencia)], ['Equipos', (s.equipos ?? []).map((e, i) => `${i + 1}) ${nombres(e)}`).filter(x => x.length > 3).join('  ')], ['Después de entrenar', s.balance ?? '']] as [string, string][]).filter(p => p[1]),
@@ -200,7 +202,7 @@ async function hoja(d: Doc, imgs: Map<string, Img>, deSesion: boolean): Promise<
   const [plantilla, pista] = await Promise.all([fetch(url).then(r => r.arrayBuffer()), aDataUrl((await import('./campograma/club/pista.jpg')).default)])
   const tareas = d.bloques.flatMap(b => b.tareas.map(t => ({ parte: b.nombre, min: t.min, nombre: t.nombre, objetivos: t.objetivos, imagen: t.img ? imgs.get(t.img) : undefined,
     texto: [t.texto, t.adaptacion && `Adaptación: ${t.adaptacion}`].filter(Boolean).join('\n') })))
-  const { zip } = await hojaClub(plantilla, tareas, pista, deSesion ? d.sesion : undefined)
+  const { zip } = await hojaClub(plantilla, tareas, pista, deSesion && d.sesion ? { ...d.sesion, nombre: `Sesión ${d.sesion.numero.trim() || 'XX'}`, fecha: d.sesion.fecha.split('-').reverse().join('/') } : undefined)
   return await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' })
 }
 
