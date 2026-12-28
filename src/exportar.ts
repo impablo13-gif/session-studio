@@ -7,7 +7,7 @@ import { hoyISO } from './fecha'
 export interface Item { hora?: string; nota?: string; n: number; nombre: string; min: number | null; espacio: string; texto: string; objetivos: string; adaptacion: string; img: string | null; campo?: any }
 export interface DBloque { hora?: string; nombre: string; min: number; objetivo: string; obs: string; tareas: Item[] }
 export interface Doc { titulo: string; meta: [string, string][]; parrafos: [string, string][]; bloques: DBloque[]; sesion?: { nombre: string; fecha: string; hora: string; lugar: string; jugadores: string; cargas: string; objetivo: string; observaciones: string } }
-export type Formato = 'pdf' | 'xlsx' | 'pptx' | 'png' | 'campo' | 'ficha' | 'sesion'
+export type Formato = 'pdf' | 'xlsx' | 'pptx' | 'png' | 'campo' | 'ficha' | 'sesion' | 'pack' // pack: hoja de sesión + carpeta (ZIP) con una hoja de tarea por archivo
 
 const sum = (ts: { duracionMin: number | null }[]) => ts.reduce((a, t) => a + (t.duracionMin ?? 0), 0)
 
@@ -182,6 +182,14 @@ async function hoja(d: Doc, imgs: Map<string, Img>, deSesion: boolean): Promise<
   return await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' })
 }
 
+/** Un documento por tarea, numerado en el orden de la sesión. */
+export const archivosTareas = (d: Doc) => d.bloques.flatMap(b => b.tareas.map(t => ({ t, b }))).map(({ t, b }, i) => ({ nombre: `${String(i + 1).padStart(2, '0')}-${slug(t.nombre).slice(0, 60)}.pptx`, doc: { ...d, bloques: [{ ...b, tareas: [t] }] } as Doc }))
+async function carpetaTareas(d: Doc, imgs: Map<string, Img>): Promise<Blob> {
+  const zip = new (await import('jszip')).default()
+  for (const a of archivosTareas(d)) zip.file(a.nombre, await hoja(a.doc, imgs, false))
+  return await zip.generateAsync({ type: 'blob' })
+}
+
 /* ───────── PNG (lienzo, una imagen larga con la hoja de sesión) ───────── */
 async function png(d: Doc, imgs: Map<string, Img>, m: MarcaImg): Promise<Blob> {
   const W = 1240, M = 60, CW = W - 2 * M
@@ -219,10 +227,11 @@ async function png(d: Doc, imgs: Map<string, Img>, m: MarcaImg): Promise<Blob> {
 }
 
 /** Genera el archivo sin descargarlo (para la vista previa). */
-export async function generar(d0: Doc, f: Formato, o: Opciones = OPC_DEF): Promise<{ blob: Blob; nombre: string; doc: Doc }> {
-  const d = aplicarOpciones(d0, f === 'campo' || f === 'ficha' || f === 'sesion' ? OPC_DEF : o)
+export async function generar(d0: Doc, f: Formato, o: Opciones = OPC_DEF): Promise<{ blob: Blob; nombre: string; doc: Doc; extra?: { blob: Blob; nombre: string } }> {
+  const d = aplicarOpciones(d0, f === 'campo' || f === 'ficha' || f === 'sesion' || f === 'pack' ? OPC_DEF : o)
   const imgs = f === 'xlsx' ? new Map<string, Img>() : await cargarImagenes(d), m = await cargarMarca()
-  const blob = f === 'pdf' ? await pdf(d, imgs, m) : f === 'xlsx' ? await xlsx(d, m) : f === 'pptx' ? await pptx(d, imgs, m) : f === 'campo' ? await campo(d, imgs) : f === 'ficha' ? await hoja(d, imgs, false) : f === 'sesion' ? await hoja(d, imgs, true) : await png(d, imgs, m)
-  return { blob, nombre: `${slug(d.titulo)}${f === 'campo' ? '-campograma.pptx' : f === 'ficha' ? '-hoja-tarea.pptx' : f === 'sesion' ? '-hoja-sesion.pptx' : '.' + f}`, doc: d }
+  const blob = f === 'pdf' ? await pdf(d, imgs, m) : f === 'xlsx' ? await xlsx(d, m) : f === 'pptx' ? await pptx(d, imgs, m) : f === 'campo' ? await campo(d, imgs) : f === 'ficha' ? await hoja(d, imgs, false) : f === 'sesion' || f === 'pack' ? await hoja(d, imgs, true) : await png(d, imgs, m)
+  const extra = f === 'pack' ? { blob: await carpetaTareas(d, imgs), nombre: `${slug(d.titulo)}-tareas.zip` } : undefined
+  return { extra, blob, nombre: `${slug(d.titulo)}${f === 'campo' ? '-campograma.pptx' : f === 'ficha' ? '-hoja-tarea.pptx' : f === 'sesion' || f === 'pack' ? '-hoja-sesion.pptx' : '.' + f}`, doc: d }
 }
 export async function exportar(d: Doc, f: Formato, o: Opciones = OPC_DEF) { const r = await generar(d, f, o); descargar(r.blob, r.nombre) }
