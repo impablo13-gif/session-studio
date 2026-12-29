@@ -3,6 +3,7 @@ import BotonesExportar from './BotonesExportar'
 import { docDeSesion, descargar } from './exportar'
 import { avisar } from './toast'
 import ImagenAmpliable from './ImagenAmpliable'
+import PistaVacia from './PistaVacia'
 import AnadirRapido from './AnadirRapido'
 import ModoPista from './ModoPista'
 import Ficha from './Ficha'
@@ -193,8 +194,9 @@ function Hoja({ id, onBack, enPista = false }: { id: string; onBack: () => void;
 
   const hor = horario(s), reales = s.bloques.reduce((a, b) => a + (b.pausaSegReales ?? 0) + b.tareas.reduce((x, t) => x + (t.segReales ?? 0), 0), 0)
   const tEsq = esq ? s.bloques.flatMap(b => b.tareas).find(t => t.uid === esq) : undefined
-  if (pista) return <ModoPista s={s} onClose={() => setPista(false)} onCambiar={cambiar} />
-  if (final) return <VistaFinal s={s} plantel={plantel} onBack={() => setFinal(false)} onPista={() => setPista(true)} />
+  const dibujar = (uid: string, dg: any, png: string) => cambiar(d => { const x = d.bloques.flatMap(b => b.tareas).find(y => y.uid === uid)!; x.snapshot.graficoOriginal ??= x.snapshot.campograma ? null : x.snapshot.grafico; x.snapshot.campograma = dg; x.snapshot.grafico = png })
+  if (pista) return <ModoPista s={s} onClose={() => setPista(false)} onCambiar={cambiar} onDibujar={dibujar} />
+  if (final) return <VistaFinal s={s} plantel={plantel} onDibujar={dibujar} onBack={() => setFinal(false)} onPista={() => setPista(true)} />
   const noSalen = s.bloques.flatMap(b => b.tareas).filter(t => avisoAsistencia(t.snapshot, s.jugadores, s.porteros)).length
   const sustituir = (stuid: string, n: Tarea) => cambiar(d => { for (const b of d.bloques) { const j = b.tareas.findIndex(x => x.uid === stuid); if (j >= 0) b.tareas[j] = { ...tareaEnSesion(n), duracionMin: b.tareas[j].duracionMin ?? n.duracionMin, series: b.tareas[j].series } } })
   return (
@@ -268,7 +270,7 @@ function Hoja({ id, onBack, enPista = false }: { id: string; onBack: () => void;
                   <div key={t.uid} data-tuid={t.uid} draggable onDragStart={e => e.dataTransfer.setData('st', t.uid)} onDragOver={e => e.preventDefault()} onDrop={e => drop(e, b.uid, ti)} className={'rounded-xl border border-linea bg-papel/60 p-2.5 ' + (arr?.sobre === 't:' + t.uid ? 'ring-2 ring-acento' : '') + (arr?.uid === t.uid ? ' opacity-50' : '')}>
                     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
                       <button {...asa(t.uid)} className="mt-0.5 cursor-grab touch-none select-none px-1 text-lg leading-none text-suave" title="Arrastra para reordenar" aria-label="Arrastrar para reordenar (con el dedo o el ratón)">⋮⋮</button>
-                      {t.snapshot.grafico && <ImagenAmpliable src={t.snapshot.grafico} alt="Esquema" className="h-16 w-20 rounded bg-papel object-contain" />}
+                      {t.snapshot.grafico ? <ImagenAmpliable src={t.snapshot.grafico} alt="Esquema" className="h-16 w-20 rounded bg-papel object-contain" /> : <PistaVacia inicial={t.snapshot.campograma} onGuardar={(d, p) => dibujar(t.uid, d, p)} className="h-16 w-20 rounded bg-papel object-contain" />}
                       <div className="min-w-[10rem] flex-1">
                         <div className="flex flex-wrap items-center gap-2">{hor?.tareas[t.uid] && <span className="chip !border-acento/40 !text-acento">{hor.tareas[t.uid].ini}</span>}
                           <span className="group relative"><button className="text-left text-sm font-semibold hover:underline" onClick={() => setDet(det === t.uid ? null : t.uid)}>{t.snapshot.nombre || '(sin nombre)'}</button>
@@ -310,7 +312,7 @@ function Hoja({ id, onBack, enPista = false }: { id: string; onBack: () => void;
         </div>
       </div>
       {ficha && <Ficha key={ficha} id={ficha} onClose={() => setFicha(null)} onOpen={setFicha} />}
-      {tEsq && <EditorCampograma inicial={tEsq.snapshot.campograma} referencia={tEsq.snapshot.campograma ? tEsq.snapshot.graficoOriginal : tEsq.snapshot.grafico} onCerrar={() => setEsq(null)} onGuardar={(dg, png) => { cambiar(d => { const x = d.bloques.flatMap(b => b.tareas).find(y => y.uid === esq)!; x.snapshot.graficoOriginal ??= x.snapshot.campograma ? null : x.snapshot.grafico; x.snapshot.campograma = dg; x.snapshot.grafico = png }); setEsq(null) }} />}
+      {tEsq && <EditorCampograma inicial={tEsq.snapshot.campograma} referencia={tEsq.snapshot.campograma ? tEsq.snapshot.graficoOriginal : tEsq.snapshot.grafico} onCerrar={() => setEsq(null)} onGuardar={(dg, png) => { dibujar(esq!, dg, png); setEsq(null) }} />}
       {destino && <Panel jugadores={s.jugadores} bloques={s.bloques} destino={destino} setDestino={setDestino} onAdd={t => anadir(destino, t)} onClose={() => setDestino(null)} />}
     </div>)
 }
@@ -363,14 +365,14 @@ function Panel({ bloques, destino, setDestino, onAdd, onClose, jugadores }: { ju
 }
 
 /* ───────── Vista final: hoja limpia (imprimir, exportar o pasar al modo pista) ───────── */
-function VistaFinal({ s, plantel, onBack, onPista }: { s: Sesion; plantel: Jugador[]; onBack: () => void; onPista: () => void }) {
+function VistaFinal({ s, plantel, onBack, onPista, onDibujar }: { onDibujar: (uid: string, d: any, png: string) => void; s: Sesion; plantel: Jugador[]; onBack: () => void; onPista: () => void }) {
   const hor = horario(s)
   const [una, setUna] = useState(false)
   useEscape(onBack)
   return (
     <div className="vista-final fixed inset-0 z-40 overflow-y-auto bg-linea/60">
       <div className="no-print sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-linea bg-papel p-2"><button className="btn" onClick={onBack}>← Volver a editar</button><button className="btn" onClick={() => window.print()}>Imprimir</button><button className="btn" aria-pressed={una} onClick={() => setUna(!una)}>{una ? 'Ver hoja completa' : 'Hoja de pista (1 página)'}</button><button className="btn" onClick={onPista}>Modo pista</button><BotonesExportar doc={() => docDeSesion(s, plantel)} /></div>
-      {una ? <HojaPista s={s} /> : <article className="hoja-final mx-auto my-4 max-w-[210mm] bg-white p-4 text-[12px] leading-snug shadow sm:p-[12mm] print:m-0 print:max-w-none print:p-0 print:text-[11px] print:shadow-none">
+      {una ? <HojaPista s={s} onDibujar={onDibujar} /> : <article className="hoja-final mx-auto my-4 max-w-[210mm] bg-white p-4 text-[12px] leading-snug shadow sm:p-[12mm] print:m-0 print:max-w-none print:p-0 print:text-[11px] print:shadow-none">
         <header className="border-b-2 border-acento pb-2"><div className="text-[10px] font-semibold uppercase tracking-widest text-acento">{s.temporada && `Temporada ${s.temporada}`}</div>
           <h1 className="text-3xl">{s.nombre}</h1>
           <div className="mt-1 flex flex-wrap gap-x-5 gap-y-0.5">{[['Fecha', s.fecha], ['Día', s.dia], ['Hora', s.horaInicio], ['Equipo', s.equipo], ['Categoría', s.categoria], ['Microciclo', s.microciclo], ['Lugar', s.lugar], ['Jugadores', s.jugadores], ['Porteros', s.porteros], ['Intensidad', s.intensidad], ['Entrenadores', s.entrenadores], ['Duración', `${total(s)} min${s.duracionPrevista ? ` (prevista ${s.duracionPrevista})` : ''}`]].filter(x => x[1] != null && x[1] !== '').map(([k, v]) => <span key={k as string}><b>{k}:</b> {v}</span>)}</div></header>
@@ -385,6 +387,7 @@ function VistaFinal({ s, plantel, onBack, onPista }: { s: Sesion; plantel: Jugad
             {b.tareas.map((t, i) => (
               <div key={t.uid} className="tarea-final grid grid-cols-1 gap-2 border-b border-linea px-1 py-2 sm:grid-cols-[1fr_38mm] sm:gap-3">
                 {t.snapshot.grafico && <ImagenAmpliable src={t.snapshot.grafico} alt={`Esquema de ${t.snapshot.nombre}`} className="mx-auto max-h-72 w-auto rounded sm:order-2 sm:max-h-none sm:w-full" />}
+                {!t.snapshot.grafico && <PistaVacia inicial={t.snapshot.campograma} onGuardar={(d, p) => onDibujar(t.uid, d, p)} className="mx-auto max-h-72 w-auto rounded sm:order-2 sm:max-h-none sm:w-full" />}
                 <div className="sm:order-1"><div className="flex justify-between gap-2 font-bold"><span>{hor?.tareas[t.uid] && <span className="mr-2 text-acento">{hor.tareas[t.uid].ini}</span>}{i + 1}. {t.snapshot.nombre || '(sin nombre)'}</span><span className="shrink-0">{t.duracionMin != null && `${t.duracionMin}'`}{t.series && ` · ${textoSeries(t.series)}`}{t.snapshot.espacio && ` · ${t.snapshot.espacio}`}</span></div>
                   <p className="mt-0.5 whitespace-pre-wrap">{t.snapshot.descripcion}</p>
                   {listaDetalles(t.snapshot).map(([k, v]) => <p key={k} className="mt-0.5 whitespace-pre-wrap"><b>{k}:</b> {v}</p>)}

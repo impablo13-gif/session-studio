@@ -12,6 +12,7 @@ import Alternativas from './Alternativas'
 import Asistencia from './Asistencia'
 import { useEscape } from './useEscape'
 import ImagenAmpliable from './ImagenAmpliable'
+import PistaVacia from './PistaVacia'
 
 const mmss = (s: number) => `${s < 0 ? '+' : ''}${String(Math.floor(Math.abs(s) / 60)).padStart(2, '0')}:${String(Math.abs(s) % 60).padStart(2, '0')}`
 function pitido(hz = 880) { try { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = hz; g.gain.value = 0.15; o.start(); o.stop(c.currentTime + 0.5) } catch { /* sin audio */ } }
@@ -19,7 +20,7 @@ const inicio = (p?: Paso): Crono => ({ uid: p?.uid ?? '', rest: p?.plan ?? 0, fi
 const OSCURO = '!bg-white/10 !text-white'
 
 /** Guion para la pista: un paso cada vez (tarea o pausa), letra grande, cronómetro y hora prevista. Recuerda por dónde iba. */
-export default function ModoPista({ s, onClose, onCambiar }: { s: Sesion; onClose: () => void; onCambiar: (fn: (d: Sesion) => void, undo?: boolean) => void }) {
+export default function ModoPista({ s, onClose, onCambiar, onDibujar }: { onDibujar: (uid: string, d: any, png: string) => void; s: Sesion; onClose: () => void; onCambiar: (fn: (d: Sesion) => void, undo?: boolean) => void }) {
   const lista = useMemo(() => pasos(s), [s]), hor = useMemo(() => horario(s), [s])
   const [previo, setPrevio] = useState(() => { const g = puntoGuardado(s.id); return g && pasos(s).some(p => p.uid === g.uid) ? g : null })
   const [c, setC] = useState<Crono>(() => previo ?? inicio(lista[0])), [, tic] = useState(0)
@@ -53,7 +54,7 @@ export default function ModoPista({ s, onClose, onCambiar }: { s: Sesion; onClos
   useEffect(() => { const a = antes.current; antes.current = tramo; if (corre && !previo && tramo && a && a !== tramo && a.split(' ')[0] === tramo.split(' ')[0]) { pitido(fase!.descansa ? 440 : 880); navigator.vibrate?.(fase!.descansa ? 500 : [200, 100, 200]) } }, [tramo, corre, previo])
   useEffect(() => { let w: any; (navigator as any).wakeLock?.request('screen').then((x: any) => (w = x)).catch(() => {}); return () => { w?.release?.() } }, [])
   const teclas = useRef((_: KeyboardEvent) => {})
-  teclas.current = e => { if (previo || fin || (e.target as HTMLElement).closest?.('input,textarea,select')) return; if (e.key === 'ArrowRight') ir(i + 1); else if (e.key === 'ArrowLeft') ir(i - 1); else if (e.key === ' ' && !(e.target as HTMLElement).closest?.('button,summary')) { e.preventDefault(); alternar() } }
+  teclas.current = e => { if (previo || fin || document.querySelector('.campo[role=dialog]') || (e.target as HTMLElement).closest?.('input,textarea,select')) return; if (e.key === 'ArrowRight') ir(i + 1); else if (e.key === 'ArrowLeft') ir(i - 1); else if (e.key === ' ' && !(e.target as HTMLElement).closest?.('button,summary')) { e.preventDefault(); alternar() } }
   useEffect(() => { const k = (e: KeyboardEvent) => teclas.current(e); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
   if (!cur) return <div className="fixed inset-0 z-50 grid place-items-center bg-pizarra p-6 text-white"><div className="text-center"><p className="display text-3xl">La sesión no tiene tareas</p><button className="btn mt-4" onClick={onClose}>Volver</button></div></div>
   const titulo = (p: Paso) => (p.t ? p.t.snapshot.nombre || '(sin nombre)' : 'Pausa')
@@ -84,7 +85,7 @@ export default function ModoPista({ s, onClose, onCambiar }: { s: Sesion; onClos
         {dif != null && <span role="status" className={'font-semibold ' + (dif > 0 ? 'text-balon' : 'text-white')}>{dif === 0 ? 'En hora' : dif > 0 ? `${dif} min de retraso` : `${-dif} min de adelanto`}</span>}<span className="ml-auto flex gap-2"><button className={'btn ' + OSCURO} aria-pressed={!simple} onClick={() => verSimple(!simple)}>{simple ? 'Ver todo' : 'Vista simple'}</button><button className={'btn ' + OSCURO} onClick={salir}>Salir</button></span></header>
       {simple ? <div className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-y-auto p-4 text-center"><h2 className="display text-3xl sm:text-5xl">{titulo(cur)}</h2>
         {t?.snapshot.grafico ? <div key={t.uid} className="w-full"><ConMovimiento campograma={t.snapshot.campograma}><ImagenAmpliable src={t.snapshot.grafico} alt="Esquema de la tarea" className="mx-auto max-h-[50vh] w-auto rounded-xl" /></ConMovimiento></div>
-          : <p className="max-w-[60ch] whitespace-pre-wrap text-left text-xl leading-relaxed sm:text-2xl">{t ? t.snapshot.descripcion : 'Cambios y agua.'}</p>}</div> :
+          : <>{t && <PistaVacia key={t.uid} inicial={t.snapshot.campograma} onGuardar={(d, p) => onDibujar(t.uid, d, p)} className="mx-auto max-h-[35vh] w-auto rounded-xl" />}<p className="max-w-[60ch] whitespace-pre-wrap text-left text-xl leading-relaxed sm:text-2xl">{t ? t.snapshot.descripcion : 'Cambios y agua.'}</p></>}</div> :
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 lg:flex-row">
         <div className="min-w-0 flex-1 space-y-3">
           <h2 className="display text-4xl sm:text-6xl">{titulo(cur)}</h2>
@@ -112,6 +113,7 @@ export default function ModoPista({ s, onClose, onCambiar }: { s: Sesion; onClos
             <textarea key={t.uid} className="input !border-white/20 !bg-white/10 !text-white placeholder:text-white/50" rows={2} placeholder="Nota rápida: qué funcionó, qué cambiarías" aria-label="Nota rápida" value={t.nota ?? ''} onChange={e => enTarea(x => { x.nota = e.target.value }, false)} />
             <Dictar key={'v' + t.uid} className={OSCURO} onTexto={v => enTarea(x => { x.nota = anexar(x.nota, v) })} /></div>}
         </div>
+        {t && !t.snapshot.grafico && <div key={t.uid} className="order-first lg:order-none lg:w-[38%]"><PistaVacia inicial={t.snapshot.campograma} onGuardar={(d, p) => onDibujar(t.uid, d, p)} className="mx-auto max-h-[35vh] w-auto rounded-xl lg:max-h-full lg:w-full" /></div>}
         {t?.snapshot.grafico && <div key={t.uid} className="order-first lg:order-none lg:w-[38%]"><ConMovimiento campograma={t.snapshot.campograma}><ImagenAmpliable src={t.snapshot.grafico} alt="Esquema de la tarea" className="mx-auto max-h-[35vh] w-auto rounded-xl lg:max-h-full lg:w-full" /></ConMovimiento></div>}
       </div>}
       <p className="truncate border-t border-white/10 px-3 py-1.5 text-sm text-white/70">{sig ? <>Después: <b className="text-white">{titulo(sig)}</b>{sig.min > 0 && ` · ${sig.min}'`} · quedan {faltan}' de sesión</> : 'Último paso de la sesión'}</p>

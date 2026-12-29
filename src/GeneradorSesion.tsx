@@ -6,6 +6,7 @@ import { comprobar, elegir, generarSesion, tareaDeDecision, type Hueco, type Par
 import { getKey, getModelo } from './ia/gemini'
 import { generarEsquema } from './ia/generar'
 import { rasterizarDiagrama } from './campograma/raster'
+import PistaVacia from './PistaVacia'
 
 const CAMPOS: [keyof ParamsSesion, string, string][] = [['equipo', 'Equipo', 'Juvenil DH'], ['categoria', 'Categoría', ''], ['jugadores', 'Jugadores disponibles', '14'], ['duracion', 'Duración total (min)', '90'], ['dia', 'Día de entrenamiento', 'MD-2'], ['exigencia', 'Nivel de exigencia', 'media-alta'], ['contexto', 'Contexto competitivo', 'partido el sábado contra un rival que presiona alto'], ['limitaciones', 'Limitaciones', 'sin porteros / 2 lesionados'], ['material', 'Material disponible', 'conos, petos, 2 minipalizadas']]
 const TIPO: Record<SesionTarea['tipo'], string> = { biblioteca: 'de tu biblioteca', adaptada: 'adaptada', generada: 'generada desde cero' }
@@ -69,7 +70,7 @@ export default function GeneradorSesion({ onAbrir }: { onAbrir: (id: string) => 
             <header className="flex flex-wrap items-center gap-2 border-b border-linea bg-papel/60 px-3 py-2"><b className="uppercase tracking-wide">{b.nombre}</b><span className="text-sm text-suave">{b.objetivo}</span>
               <button className="btn ml-auto px-2 py-1 text-xs" disabled={!!cargando || !b.tareas.length} onClick={() => sustituir(bi, b.tareas.map(t => t.uid))}>Regenerar bloque</button></header>
             <ul className="divide-y divide-linea">{b.tareas.map(t => <li key={t.uid} className="space-y-1 p-3">
-              <div className="flex items-start gap-3">{t.snapshot.grafico && <img src={t.snapshot.grafico} alt="" className="h-14 w-16 rounded bg-papel object-contain" />}
+              <div className="flex items-start gap-3">{t.snapshot.grafico ? <img src={t.snapshot.grafico} alt="" className="h-14 w-16 rounded bg-papel object-contain" /> : <PistaVacia inicial={t.snapshot.campograma} onGuardar={(d, png) => mutar(bi, t.uid, x => { x.snapshot.campograma = d; x.snapshot.grafico = png })} className="h-14 w-16 rounded bg-papel object-contain" />}
                 <div className="min-w-0 flex-1"><div className="text-sm font-semibold">{t.snapshot.nombre || '(sin nombre)'} <span className="chip ml-1">{TIPO[t.tipo]}</span> <span className="chip">{t.duracionMin ?? '?'}'</span></div>
                   <p className="text-xs text-suave">{t.justificacion}</p>{t.adaptacion && <p className="mt-1 rounded bg-papel p-1.5 text-xs"><b>Adaptación:</b> {t.adaptacion}</p>}</div>
                 <div className="flex shrink-0 flex-col gap-1"><button className="btn px-2 py-1 text-xs" disabled={!!cargando} onClick={() => sustituir(bi, [t.uid])}>Sustituir</button><button className="btn px-2 py-1 text-xs" onClick={() => setVer(ver === t.uid ? null : t.uid)}>{ver === t.uid ? 'Ocultar' : 'Ver'}</button><button className="btn px-2 py-1 text-xs text-peligro" onClick={() => quitar(bi, t.uid)}>Quitar</button></div></div>

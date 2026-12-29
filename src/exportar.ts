@@ -262,6 +262,8 @@ export function nombreClub(c: CabeceraSesion) {
 export async function generar(d0: Doc, f: Formato, o: Opciones = OPC_DEF): Promise<{ blob: Blob; nombre: string; doc: Doc; extra?: { blob: Blob; nombre: string } }> {
   const base = aplicarOpciones(f === 'sesion' || f === 'pack' ? conCalma(d0) : d0, f === 'campo' || f === 'ficha' || f === 'sesion' || f === 'pack' ? OPC_DEF : o)
   const d = f === 'xlsx' ? base : await conRetoquesClub(base)
+  // Sin campograma sale la pista en blanco, como ya hacen las hojas del club y el PowerPoint de campogramas.
+  if (d.sesion && o.esquemas && (f === 'pdf' || f === 'pptx' || f === 'png')) { const pista = (await import('./campograma/club/pista.jpg')).default; d.bloques = d.bloques.map(b => ({ ...b, tareas: b.tareas.map(t => ({ ...t, img: t.img || pista })) })) }
   const imgs = f === 'xlsx' ? new Map<string, Img>() : await cargarImagenes(d), m = await cargarMarca()
   const blob = f === 'pdf' ? await pdf(d, imgs, m) : f === 'xlsx' ? await xlsx(d, m) : f === 'pptx' ? await pptx(d, imgs, m) : f === 'campo' ? await campo(d, imgs) : f === 'ficha' ? await hoja(d, imgs, false) : f === 'sesion' || f === 'pack' ? await hoja(d, imgs, true) : await png(d, imgs, m)
   const extra = f === 'pack' ? { blob: await carpetaTareas(d, imgs), nombre: `${d.sesion ? nombreClub(d.sesion) + ' - tareas' : slug(d.titulo) + '-tareas'}.zip` } : undefined

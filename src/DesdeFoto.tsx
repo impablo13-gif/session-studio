@@ -12,6 +12,7 @@ import { aSesion, desdeJSON, extraerJSON, INSTRUCCIONES_JSON, dibujarFilas, dibu
 import EditorCampograma from './campograma/Editor'
 import { rasterizarDiagrama } from './campograma/raster'
 import ImagenAmpliable from './ImagenAmpliable'
+import PistaVacia from './PistaVacia'
 
 const MAX = 4, url = (f: Imagen) => `data:${f.mime};base64,${f.data}`
 
@@ -97,7 +98,7 @@ export default function DesdeFoto({ json = false, onAbrir }: { json?: boolean; o
                 <label className="w-20 text-xs text-suave">Min<input type="number" min="0" className="input mt-0.5" value={f.min ?? ''} onChange={e => cambiar(f.uid, { min: e.target.value === '' ? null : Math.max(0, +e.target.value) })} /></label>
                 <button className="btn text-peligro" aria-label={`Quitar ${v.nombre}`} onClick={() => setL({ ...l, filas: l.filas.filter(x => x.uid !== f.uid) })}>✕</button></div>
               <div className="flex flex-col gap-3 sm:flex-row">
-                <div className="space-y-1 sm:w-48 sm:shrink-0">{v.grafico ? <ImagenAmpliable src={v.grafico} alt={`Campograma de ${v.nombre}`} className="mx-auto max-h-56 w-auto rounded-lg border border-linea" /> : <p className="rounded-lg border border-dashed border-linea p-4 text-center text-xs text-suave">Sin campograma</p>}
+                <div className="space-y-1 sm:w-48 sm:shrink-0">{v.grafico ? <ImagenAmpliable src={v.grafico} alt={`Campograma de ${v.nombre}`} className="mx-auto max-h-56 w-auto rounded-lg border border-linea" /> : <PistaVacia inicial={f.leida.campograma} onGuardar={de ? undefined : (d, p) => tarea(f, { campograma: d, grafico: p })} className="mx-auto max-h-56 w-auto rounded-lg border border-linea" />}
                   {!de && <div className="flex flex-wrap gap-1"><button className="btn px-2 py-1 text-xs" disabled={!!paso || !listo} onClick={() => dibujar(f)}>{f.leida.campograma ? 'Redibujar' : 'Dibujar'}</button><button className="btn px-2 py-1 text-xs" onClick={() => setEditar(f)}>{f.leida.campograma ? 'Corregir a mano' : 'A mano'}</button></div>}
                   {!de && f.leida.campograma && dibujoCorto(f.leida, f.leida.campograma) && <p className="text-xs text-aviso">⚠ Parece que faltan jugadores.</p>}</div>
                 <div className="min-w-0 flex-1 space-y-2">{de ? <><p className="line-clamp-5 whitespace-pre-wrap text-sm">{de.descripcion}</p><label className="block text-xs text-suave">{json ? 'Qué cambia respecto a la biblioteca' : 'Qué cambia en tu hoja'}<input className="input mt-0.5" value={f.adaptacion} onChange={e => cambiar(f.uid, { adaptacion: e.target.value })} /></label></>
