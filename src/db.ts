@@ -97,16 +97,17 @@ function partir(desc: string) {
   return { objetivos, observaciones, descripcion: desc.replace(/\n{3,}/g, '\n\n').trim() }
 }
 /** Subir al regenerar biblioteca.json: los dispositivos que ya la tienen se actualizan al abrir. */
-export const VERSION_BIBLIOTECA = 6
+export const VERSION_BIBLIOTECA = 7
 /** Importa biblioteca.json: añade lo nuevo y corrige lo que el usuario no ha tocado. Nunca pisa ediciones suyas. */
 export async function importarBiblioteca(): Promise<{ nuevas: number; total: number }> {
   const raw: any[] = await (await fetch('./data/biblioteca.json')).json()
   const actuales = new Map((await db.tareas.toArray()).map(t => [t.id, t]))
   const borradas = await leerBorradas()
+  const propias = [...actuales.values()].filter(t => t.origen !== 'importada')
   const nuevas: Tarea[] = [], cambiadas: Tarea[] = []
   for (const r of raw) {
     const datos = datosImportados(r), t = actuales.get(r.id)
-    if (!t) { if (!borradas[r.id]) nuevas.push(nuevaTarea({ id: r.id, ...datos })); continue }
+    if (!t) { if (!borradas[r.id] && !propias.some(p => mismaTarea(p, r))) nuevas.push(nuevaTarea({ id: r.id, ...datos })); continue }
     const c = actualizada(t, datos)
     if (c) cambiadas.push(c)
   }
@@ -122,11 +123,17 @@ export async function importarBiblioteca(): Promise<{ nuevas: number; total: num
   await db.ajustes.put({ clave: 'biblioteca', valor: VERSION_BIBLIOTECA })
   return { nuevas: nuevas.length, total: raw.length }
 }
+/** La tarea ya se dio de alta a mano o con «Pegar JSON»: mismo nombre y mismo comienzo del texto. */
+export function mismaTarea(t: Tarea, r: { nombre_original: string; descripcion: string }) {
+  const n = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim(), d = n(t.descripcion).slice(0, 60)
+  return !!d && n(t.nombre) === n(r.nombre_original) && n(r.descripcion).startsWith(d)
+}
 function datosImportados(r: any): Partial<Tarea> {
   return {
     nombre: r.nombre_original || '', ...partir(r.descripcion || ''), seccion: r.seccion || '', espacio: r.espacio || '', duracionMin: r.duracion_min ?? null,
     jugadores: r.jugadores_texto || '', grafico: r.grafico ? './img-tareas/' + r.grafico.replace('img/', '') : null,
     ...(r.campograma ? { campograma: r.campograma } : {}),
+    ...(r.extra ?? {}),
     origen: 'importada', estado: r.estado, camposFaltantes: r.campos_faltantes || [], relaciones: r.relaciones || [],
     procedencia: { ruta: r.procedencia.ruta, pagina: r.procedencia.pagina, sesionNum: r.procedencia['sesion_nº'], fecha: r.procedencia.fecha, extraida: r.procedencia.extraida },
   }

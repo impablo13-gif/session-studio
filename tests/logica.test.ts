@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buscar, candidatos, sinFiltros, formato } from '../src/search'
 import { alternativas, raiz } from '../src/sinonimos'
-import { nuevaTarea, nuevaSesion, tareaEnSesion, validarCopia, actualizada } from '../src/db'
+import { nuevaTarea, nuevaSesion, tareaEnSesion, validarCopia, actualizada, mismaTarea } from '../src/db'
 import { validar } from '../src/ia/generar'
 import { limpiarTexto } from '../src/limpieza'
 import { diasDesde, horario, jugadoresNecesarios, avisoAsistencia, usoPorTarea } from '../src/plan'
@@ -156,6 +156,12 @@ describe('contenidos a mano', () => {
 describe('biblioteca corregida', () => {
   const datos = { nombre: 'Nuevo', seccion: 'CALENTAMIENTO', grafico: './img-tareas/a.png' }
   const base = { origen: 'importada' as const, nombre: 'Viejo', creada: 1 }
+  it('no repite una tarea que ya se creó con «Pegar JSON»', () => {
+    const r = { nombre_original: 'Rondo', descripcion: 'Dos al medio con 1 toque.\nObjetivos: Técnica.' }
+    expect(mismaTarea(nuevaTarea({ nombre: 'rondo', descripcion: 'Dos al medio con 1 toque.' }), r)).toBe(true)
+    expect(mismaTarea(nuevaTarea({ nombre: 'Rondo', descripcion: 'Tres al medio.' }), r)).toBe(false)
+    expect(mismaTarea(nuevaTarea({ nombre: 'Rondo' }), r)).toBe(false)
+  })
   it('actualiza lo que no se ha tocado', () => expect(actualizada(nuevaTarea({ ...base, modificada: 1 }), datos)?.nombre).toBe('Nuevo'))
   it('en lo editado solo repone dibujo y parte que faltaban', () => {
     const r = actualizada(nuevaTarea({ ...base, modificada: 2 }), datos)!
